@@ -209,21 +209,21 @@ health-upgrade:
   # "현재 하트" -> 다음 하트로 가는 데 필요한 재료. 마지막 단계 다음이 최대 하트 (22 -> 23)
   # 탐험 유도형: 단계마다 다른 콘텐츠를 하게 만드는 재료
   steps:
-    "8":  { APPLE: 16 }                                                       # 기본 생존
-    "9":  { STONE: 64 }                                                       # 기본 채굴 (구운 돌)
-    "10": { "POPLAR_LOG?poplar_log": 32, ABANDONED_CAMP_MAP: 1 }              # 신규 바이옴 탐험 (포플러 원목은 보더 안에 포플러가 있을 때만)
-    "11": { AMETHYST_SHARD: 16, "SULFUR?sulfur": 16, "SULFUR_CUBE_BUCKET?sulfur": 1 }   # 동굴 탐험 (유황은 보더 안에 유황 동굴이 있을 때만)
-    "12": { DIAMOND: 8, "#distinct_sherds": 3 }                               # 채굴, 고고학 (서로 다른 도자기 조각 3종)
-    "13": { BLAZE_ROD: 8, GHAST_TEAR: 4, MAGMA_CREAM: 8 }                     # 네더 요새, 네더 탐험
-    "14": { BREEZE_ROD: 8, TRIAL_KEY: 2, "RESIN_CLUMP?pale_oak_log": 16, "#border_logs": 1 }   # 시련의 회당, 창백한 정원(있을 때만 수지 덩어리) + 월드보더 내에서 얻을 수 있는 모든 원목 1개씩 (네더 자루 포함)
-    "15": { ENDER_EYE: 16, ECHO_SHARD: 4, SCULK_CATALYST: 1 }                 # 요새, 고대 도시
-    "16": { HEART_OF_THE_SEA: 1, SPONGE: 4, NAUTILUS_SHELL: 4 }               # 묻힌 보물, 해저 유적, 낚시
-    "17": { NETHERITE_INGOT: 1, NETHERITE_UPGRADE_SMITHING_TEMPLATE: 1, PIGLIN_HEAD: 1 }   # 보루 잔해, 충전된 크리퍼
-    "18": { TOTEM_OF_UNDYING: 2, VEX_ARMOR_TRIM_SMITHING_TEMPLATE: 1, "ENCHANTED_BOOK@channeling": 1 }   # 습격, 삼림 대저택, 마법 부여
-    "19": { BEACON: 1, CONDUIT: 1, DIAMOND: 8 }                               # 위더 토벌, 해양 탐험
-    "20": { HEAVY_CORE: 1, OMINOUS_TRIAL_KEY: 4, ENCHANTED_GOLDEN_APPLE: 1 }  # 불길한 시련, 희귀 보물
-    "21": { DRAGON_BREATH: 32, DRAGON_HEAD: 1, ELYTRA: 1, SHULKER_SHELL: 8 }  # 엔더 드래곤, 엔드 도시
-    "22": { DIAMOND: 16, SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: 1, TRIDENT: 1, MUSIC_DISC_BOUNCE: 1, MUSIC_DISC_RELIC: 1 }   # 최종 종합 탐험
+    "8":  { APPLE: 16 }
+    "9":  { STONE: 64 }                                                       # 구운 돌
+    "10": { AMETHYST_SHARD: 16, DIAMOND: 8 }
+    "11": { "POPLAR_LOG?poplar_log": 32, ABANDONED_CAMP_MAP: 1, "#distinct_sherds": 3 }
+    "12": { "SULFUR?sulfur": 16, "SULFUR_CUBE_BUCKET?sulfur": 1 }
+    "13": { BLAZE_ROD: 8, GHAST_TEAR: 4, MAGMA_CREAM: 8 }
+    "14": { BREEZE_ROD: 8, TRIAL_KEY: 2 }
+    "15": { HEART_OF_THE_SEA: 1, SPONGE: 4, NAUTILUS_SHELL: 4 }
+    "16": { NETHERITE_INGOT: 1, NETHERITE_UPGRADE_SMITHING_TEMPLATE: 1, ENDER_EYE: 16 }
+    "17": { DRAGON_BREATH: 32, DRAGON_HEAD: 1, ELYTRA: 1, SHULKER_SHELL: 8 }
+    "18": { TOTEM_OF_UNDYING: 2, VEX_ARMOR_TRIM_SMITHING_TEMPLATE: 1, "RESIN_CLUMP?pale_oak_log": 16, "#border_logs": 1 }
+    "19": { BEACON: 1, CONDUIT: 1, DIAMOND: 8, "ENCHANTED_BOOK@channeling": 1 }
+    "20": { ECHO_SHARD: 4, SCULK_CATALYST: 1, HEAVY_CORE: 1, OMINOUS_TRIAL_KEY: 4 }
+    "21": { PIGLIN_HEAD: 1, TRIDENT: 1 }
+    "22": { SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: 1, ENCHANTED_GOLDEN_APPLE: 1, MUSIC_DISC_BOUNCE: 1, MUSIC_DISC_RELIC: 1 }
   # 도전과제 조건 (재료는 미리 넣을 수 있지만, 조건을 채워야 강화 버튼이 눌림)
   #   "현재 하트": 숫자        = 전체 도전과제 중 그 개수 이상 달성 (레시피 해금 제외, 26.3 기준 126개)
   #   "현재 하트": [키, 키 ...] = 목록의 도전과제를 모두 달성

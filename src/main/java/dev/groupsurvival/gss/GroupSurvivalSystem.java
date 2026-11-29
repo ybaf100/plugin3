@@ -218,42 +218,21 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         return null;
     }
 
-    /** 체력 재료표가 예전 기본값 그대로이면(직접 고친 적이 없으면) 새 탐험형 재료표로 바꿈 */
+    /**
+     * 체력 재료표가 이 플러그인의 예전 기본값 그대로이면(직접 고친 적이 없으면) 새 기본 재료표로 통째로 바꿈.
+     * 예전 기본값: 처음 재료표(다이아 블록 등), 이전 탐험형 재료표들(바다의 심장이 16 → 17 에 있던 것).
+     * 직접 고친 재료표는 바꾸지 않음.
+     */
     private boolean migrateOldHealthSteps(org.bukkit.configuration.file.FileConfiguration config) {
         String p = "health-upgrade.steps.";
-        boolean old = config.getInt(p + "8.APPLE") == 16 && config.getInt(p + "9.STONE") == 64
-                && config.getInt(p + "10.IRON_INGOT") == 32 && config.getInt(p + "10.WHEAT") == 64
-                && config.getInt(p + "20.NETHER_WART") == 192 && config.getInt(p + "20.GOLDEN_CARROT") == 640
-                && config.getInt(p + "22.DIAMOND_BLOCK") == 192 && config.getInt(p + "22.SPONGE") == 16
-                && config.isSet(p + "10.IRON_INGOT");
-        boolean moved = false;
-        // 이전 탐험형 재료표 (원목이 10 → 11 에 있던 것): 원목을 14 → 15 로 옮기고 10 → 11 은 포플러 원목 + 야영지 지도
-        if (!old && config.getInt(p + "10.#border_logs") > 0 && config.getInt(p + "10.ABANDONED_CAMP_MAP") == 1
-                && config.getInt(p + "14.BREEZE_ROD") == 8 && !config.isSet(p + "14.#border_logs")) {
-            config.set(p + "10.#border_logs", null);
-            config.set(p + "10.POPLAR_LOG", 32);
-            config.set(p + "14.#border_logs", 1);
-            getLogger().info("체력 강화: \"월드보더 내에서 얻을 수 있는 모든 원목\"을 10 → 11 에서 14 → 15 로 옮겼습니다");
-            moved = true;
-        }
-        // 보더 안에 없을 수 있는 재료를 조건부로 (이전 탐험형 재료표 그대로일 때만)
-        boolean changed = moved;
-        String[][] conditional = {{"10", "POPLAR_LOG", "32", "poplar_log"}, {"11", "SULFUR", "16", "sulfur"},
-                {"11", "SULFUR_CUBE_BUCKET", "1", "sulfur"}, {"14", "RESIN_CLUMP", "16", "pale_oak_log"}};
-        if (!old && config.getInt(p + "14.BREEZE_ROD") == 8 && config.getInt(p + "14.#border_logs") > 0) {
-            for (String[] c : conditional) {
-                String plain = p + c[0] + "." + c[1];
-                if (config.getInt(plain) != Integer.parseInt(c[2])) continue;
-                config.set(plain, null);
-                config.set(p + c[0] + "." + c[1] + "?" + c[3], Integer.parseInt(c[2]));
-                changed = true;
-            }
-            if (changed) getLogger().info("체력 강화: 포플러 원목·유황·수지 덩어리를 \"월드보더 안에 있을 때만\" 요구하도록 바꿨습니다");
-            return changed;
-        }
-        if (!old) return false;
+        boolean original = config.getInt(p + "8.APPLE") == 16 && config.getInt(p + "10.IRON_INGOT") == 32
+                && config.getInt(p + "20.NETHER_WART") == 192 && config.getInt(p + "22.DIAMOND_BLOCK") == 192;
+        boolean exploration = config.getInt(p + "8.APPLE") == 16 && config.getInt(p + "13.BLAZE_ROD") == 8
+                && config.getInt(p + "16.HEART_OF_THE_SEA") == 1 && config.getInt(p + "17.NETHERITE_INGOT") == 1
+                && config.getInt(p + "22.MUSIC_DISC_RELIC") == 1;
+        if (!original && !exploration) return false;
         config.set("health-upgrade.steps", null); // 아래에서 새 기본 재료표가 통째로 들어감
-        getLogger().info("체력 강화 재료표가 예전 기본값이라 새 탐험형 재료표로 바꿨습니다 (직접 고친 재료표는 바꾸지 않음)");
+        getLogger().info("체력 강화 재료표가 예전 기본값이라 새 재료표로 바꿨습니다 (직접 고친 재료표는 바꾸지 않음)");
         return true;
     }
 }
