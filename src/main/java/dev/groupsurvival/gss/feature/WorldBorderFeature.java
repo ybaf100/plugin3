@@ -42,7 +42,7 @@ public final class WorldBorderFeature {
     private final File dataFile;
     private final YamlConfiguration data;
 
-    public WorldBorderFeature(JavaPlugin plugin, FileLog log) {
+    public WorldBorderFeature(JavaPlugin plugin, FileLog log, ScheduleFeature schedule) {
         this.plugin = plugin;
         this.log = log;
         var config = plugin.getConfig();
@@ -59,7 +59,16 @@ public final class WorldBorderFeature {
             }
             Object atValue = raw.get("at");
             ZonedDateTime at = null;
-            if (atValue != null && !String.valueOf(atValue).isBlank()) {
+            if (raw.get("day") instanceof Number day) {
+                // 일차로 지정: 1일차 = 처음부터, n일차 = 그 일차 시작 시각
+                if (day.intValue() > 1) {
+                    at = schedule == null ? null : schedule.dayStart(day.intValue());
+                    if (at == null) {
+                        plugin.getLogger().warning("[월드보더] " + number + "단계는 " + day + "일차에 열리는데 일차 일정이 꺼져 있어 열리지 않습니다 (server-state.open-at 을 정하세요)");
+                        at = ZonedDateTime.of(9999, 1, 1, 0, 0, 0, 0, KOREA);
+                    }
+                }
+            } else if (atValue != null && !String.valueOf(atValue).isBlank()) {
                 try {
                     at = LocalDateTime.parse(String.valueOf(atValue).trim(), FORMAT).atZone(KOREA);
                 } catch (DateTimeParseException e) {

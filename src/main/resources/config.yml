@@ -12,6 +12,7 @@ server-state:
 motd:
   # 서버 목록에 나오는 문구 (2줄). & 색 코드 사용 가능
   # 쓸 수 있는 값: %reason% 점검 이유, %open% 오픈 시각, %open_countdown% 오픈까지 남은 시간,
+  #               %day% 지금 일차, %next_day% 다음 일차, %day_countdown% 다음 일차까지 남은 시간, %xp% 경험치 배율,
   #               %stage% 월드보더 단계, %size% 월드보더 크기, %next% 다음 단계 시각, %countdown% 다음 단계까지 남은 시간
   enabled: true
   line1: "&6&lGroup Survival System"
@@ -19,8 +20,8 @@ motd:
   maintenance: "&c점검 중 &7· &f%reason%"
   before-open: "&e오픈 예정 &f%open% &7(%open_countdown% 남음)"
   whitelist: "&6허가된 사람만 접속할 수 있습니다"
-  running: "&a%stage%단계 &7· &f%size% &7· 다음 단계까지 &f%countdown%"
-  running-final: "&a%stage%단계 &7· &f%size%"
+  running: "&a&l%day%일차 &7· 월드보더 &f%size% &7· %next_day%일차까지 &f%day_countdown%"
+  running-final: "&a&l%day%일차 &7· 월드보더 &f%size%"
   # 접속이 막혔을 때 보이는 메시지
   kick-maintenance: "&c지금은 점검 중입니다.\n\n&f%reason%"
   kick-before-open: "&e아직 오픈 전입니다.\n\n&f오픈: %open% &7(%open_countdown% 남음)"
@@ -39,6 +40,20 @@ random-spawn:
   # 안전한 위치(물/용암/나뭇잎 위 등 제외)를 찾을 때 시도 횟수
   attempts: 40
 
+schedule:
+  # 일차 일정: 1일차 시작 = server-state.open-at (비우면 일정이 꺼짐). 다음 일차는 day-length-hours 마다 시작
+  # 일차마다 at: "yyyy-MM-dd HH:mm" 으로 시작 시각을 직접 정할 수도 있음
+  # xp-multiplier = 경험치 배율 (다음에 바꿀 때까지 유지), elytra: true = 겉날개 해금
+  # 월드보더 단계는 world-border.stages 의 day 로 연결. MOTD 에 몇 일차인지 표시
+  day-length-hours: 24
+  days:
+    - day: 1                # 서버 시작
+      xp-multiplier: 2.0    # 시작 배율
+    - day: 2                # 월드보더 2단계
+    - day: 3                # 월드보더 3단계, 겉날개 해금, 경험치 배율 조정
+      elytra: true
+      xp-multiplier: 1.0
+
 world-border:
   # 오버월드 월드보더 단계 (네더/엔드는 제한 없음)
   # at 시각(한국시간, "yyyy-MM-dd HH:mm")이 되면 그 단계 크기로 자동으로 넓어짐
@@ -50,12 +65,13 @@ world-border:
   # 다음 단계로 넓어지는 데 걸리는 시간 (분)
   expand-minutes: 10
   stages:
+    # day = 몇 일차에 그 크기로 넓어지는지 (schedule 참고). 날짜를 직접 정하려면 day 대신 at: "yyyy-MM-dd HH:mm"
     - size: 5000
-      at: ""                  # 1단계: 처음부터
+      day: 1      # 1단계: 처음부터
     - size: 7500
-      at: "2026-12-31 16:30"  # 2단계 시작 시각 (바꿔서 쓰세요)
+      day: 2      # 2단계: 2일차
     - size: 10000
-      at: "2027-01-31 16:30"  # 3단계 시작 시각 (바꿔서 쓰세요)
+      day: 3      # 3단계: 3일차
 
 silverfish:
   # 좀벌레 완전 제거: 어떤 방법으로도 생성되지 않고, 벌레 먹은 블록은 일반 블록으로 바뀌며,

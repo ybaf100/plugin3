@@ -20,6 +20,7 @@ import dev.groupsurvival.gss.feature.OfflineBodyFeature;
 import dev.groupsurvival.gss.feature.PlayerHeadFeature;
 import dev.groupsurvival.gss.feature.RandomSpawnFeature;
 import dev.groupsurvival.gss.feature.SafeZoneFeature;
+import dev.groupsurvival.gss.feature.ScheduleFeature;
 import dev.groupsurvival.gss.feature.ServerStateFeature;
 import dev.groupsurvival.gss.feature.SilverfishFeature;
 import dev.groupsurvival.gss.feature.WorldBorderFeature;
@@ -80,12 +81,15 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         ElytraFeature elytra = new ElytraFeature(this, fileLog);
         register(elytra);
 
+        ScheduleFeature schedule = new ScheduleFeature(this, fileLog, elytra);
+        register(schedule);
         WorldBorderFeature border = null;
         if (getConfig().getBoolean("world-border.enabled", true)) {
-            border = new WorldBorderFeature(this, fileLog);
+            border = new WorldBorderFeature(this, fileLog, schedule);
             border.start();
         }
-        ServerStateFeature serverState = new ServerStateFeature(this, border);
+        schedule.start();
+        ServerStateFeature serverState = new ServerStateFeature(this, border, schedule);
         register(serverState);
         Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs));
 
@@ -188,6 +192,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (defaults == null) return;
         java.util.List<String> added = new java.util.ArrayList<>();
         boolean migrated = migrateOldHealthSteps(config);
+        migrated |= migrateDaySchedule(config);
         // 처음부터 있던 재료표만 "사용자가 정한 표"로 봄 (없던 표는 통째로 새로 넣음)
         java.util.Set<String> existing = new java.util.HashSet<>();
         for (String key : defaults.getKeys(true)) {
@@ -255,5 +260,26 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         config.set("health-upgrade.steps", null); // 아래에서 새 기본 재료표가 통째로 들어감
         getLogger().info("체력 강화 재료표가 예전 기본값이라 새 재료표로 바꿨습니다 (직접 고친 재료표는 바꾸지 않음)");
         return true;
+    }
+
+    /** 월드보더 단계·MOTD 가 예전 기본값(날짜 직접 지정)이면 일차 일정 방식으로 바꿈 */
+    private boolean migrateDaySchedule(org.bukkit.configuration.file.FileConfiguration config) {
+        boolean changed = false;
+        java.util.List<java.util.Map<?, ?>> stages = config.getMapList("world-border.stages");
+        if (stages.size() == 3 && "2026-12-31 16:30".equals(String.valueOf(stages.get(1).get("at")))
+                && "2027-01-31 16:30".equals(String.valueOf(stages.get(2).get("at")))) {
+            config.set("world-border.stages", null); // 새 기본값(일차 연결)이 들어감
+            changed = true;
+        }
+        if ("&a%stage%단계 &7· &f%size% &7· 다음 단계까지 &f%countdown%".equals(config.getString("motd.running"))) {
+            config.set("motd.running", null);
+            changed = true;
+        }
+        if ("&a%stage%단계 &7· &f%size%".equals(config.getString("motd.running-final"))) {
+            config.set("motd.running-final", null);
+            changed = true;
+        }
+        if (changed) getLogger().info("월드보더 단계·MOTD 를 일차 일정(1일차·2일차·3일차) 방식으로 바꿨습니다");
+        return changed;
     }
 }

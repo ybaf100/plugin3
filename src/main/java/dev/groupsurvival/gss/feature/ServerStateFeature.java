@@ -35,13 +35,15 @@ public final class ServerStateFeature implements Listener {
 
     private final JavaPlugin plugin;
     private final WorldBorderFeature border;
+    private final ScheduleFeature schedule;
     private final ZonedDateTime openAt;
     private volatile boolean maintenance;
     private volatile String reason;
 
-    public ServerStateFeature(JavaPlugin plugin, WorldBorderFeature border) {
+    public ServerStateFeature(JavaPlugin plugin, WorldBorderFeature border, ScheduleFeature schedule) {
         this.plugin = plugin;
         this.border = border;
+        this.schedule = schedule;
         var config = plugin.getConfig();
         ZonedDateTime parsed = null;
         String raw = config.getString("server-state.open-at", "");
@@ -74,9 +76,9 @@ public final class ServerStateFeature implements Listener {
             case MAINTENANCE -> plugin.getConfig().getString("motd.maintenance", "&c점검 중 &7· &f%reason%");
             case BEFORE_OPEN -> plugin.getConfig().getString("motd.before-open", "&e오픈 예정 &f%open% &7(%open_countdown% 남음)");
             case WHITELIST -> plugin.getConfig().getString("motd.whitelist", "&6허가된 사람만 접속할 수 있습니다");
-            case RUNNING -> border != null && border.nextStage() == null
-                    ? plugin.getConfig().getString("motd.running-final", "&a%stage%단계 &7· &f%size%")
-                    : plugin.getConfig().getString("motd.running", "&a%stage%단계 &7· &f%size% &7· 다음 단계까지 &f%countdown%");
+            case RUNNING -> schedule != null && schedule.enabled() && schedule.nextDay() == 0
+                    ? plugin.getConfig().getString("motd.running-final", "&a&l%day%일차 &7· 월드보더 &f%size%")
+                    : plugin.getConfig().getString("motd.running", "&a&l%day%일차 &7· 월드보더 &f%size% &7· %next_day%일차까지 &f%day_countdown%");
         };
         event.motd(LEGACY.deserialize(apply(line1) + "\n" + apply(line2)));
     }
@@ -119,6 +121,7 @@ public final class ServerStateFeature implements Listener {
             case RUNNING -> "운영 중";
         });
         lines.add("  오픈 시각: " + (openAt == null ? "설정 안 됨 (바로 오픈)" : openAt.format(INPUT) + " (한국시간)"));
+        if (schedule != null) lines.addAll(schedule.status());
         return lines;
     }
 
@@ -130,6 +133,16 @@ public final class ServerStateFeature implements Listener {
                 .replace("%reason%", reason == null ? "" : reason)
                 .replace("%open%", openAt == null ? "-" : openAt.format(SHOW))
                 .replace("%open_countdown%", openAt == null ? "-" : countdown(openAt));
+        if (schedule != null && schedule.enabled()) {
+            int day = schedule.currentDay();
+            int next = schedule.nextDay();
+            result = result.replace("%day%", day == 0 ? "-" : String.valueOf(day))
+                    .replace("%next_day%", next == 0 ? "-" : String.valueOf(next))
+                    .replace("%day_countdown%", schedule.nextDayCountdown())
+                    .replace("%xp%", String.valueOf(schedule.xpMultiplier()));
+        } else {
+            result = result.replace("%day%", "-").replace("%next_day%", "-").replace("%day_countdown%", "-").replace("%xp%", "1");
+        }
         if (border != null) {
             WorldBorderFeature.Stage current = border.targetStage();
             WorldBorderFeature.Stage next = border.nextStage();
