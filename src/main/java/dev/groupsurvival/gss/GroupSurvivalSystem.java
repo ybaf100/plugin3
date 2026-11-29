@@ -233,14 +233,24 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         // 바로 이전 재료표들 (대체 재료가 없던 것, 수지 덩어리가 있던 것)
         boolean beforeAlternatives = config.getInt(p + "15.HEART_OF_THE_SEA") == 1 && config.getInt(p + "21.PIGLIN_HEAD") == 1
                 && (config.getInt(p + "22.MUSIC_DISC_BOUNCE") == 1 || config.getInt(p + "18.RESIN_CLUMP?pale_oak_log") == 16);
+        boolean tweaked = false;
         // 바로 이전 기본 재료표 (15 → 16 에 거북 인갑이 없던 것): 인갑만 추가
         if (!original && !exploration && !beforeAlternatives && config.getInt(p + "15.HEART_OF_THE_SEA") == 1
                 && config.getInt(p + "15.NAUTILUS_SHELL") == 4 && config.isSet(p + "12.DRIPSTONE_BLOCK?!sulfur&dripstone_block")
                 && !config.isSet(p + "15.TURTLE_SCUTE")) {
             config.set(p + "15.TURTLE_SCUTE", 1);
             getLogger().info("체력 강화: 15 → 16 에 거북 인갑 1개를 추가했습니다");
-            return true;
+            tweaked = true;
         }
+        // 무거운 코어를 20 → 21 에서 21 → 22 로 (이전 기본 재료표 그대로일 때)
+        if (!original && !exploration && !beforeAlternatives && config.getInt(p + "20.HEAVY_CORE") == 1
+                && config.getInt(p + "21.PIGLIN_HEAD") == 1 && !config.isSet(p + "21.HEAVY_CORE")) {
+            config.set(p + "20.HEAVY_CORE", null);
+            config.set(p + "21.HEAVY_CORE", 1);
+            getLogger().info("체력 강화: 무거운 코어를 20 → 21 에서 21 → 22 로 옮겼습니다");
+            tweaked = true;
+        }
+        if (tweaked) return true;
         if (!original && !exploration && !beforeAlternatives) return false;
         config.set("health-upgrade.steps", null); // 아래에서 새 기본 재료표가 통째로 들어감
         getLogger().info("체력 강화 재료표가 예전 기본값이라 새 재료표로 바꿨습니다 (직접 고친 재료표는 바꾸지 않음)");

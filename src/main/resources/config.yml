@@ -224,8 +224,8 @@ health-upgrade:
     "17": { DRAGON_BREATH: 32, DRAGON_HEAD: 1, ELYTRA: 1, SHULKER_SHELL: 8 }
     "18": { TOTEM_OF_UNDYING: 2, VEX_ARMOR_TRIM_SMITHING_TEMPLATE: 1, "#border_logs": 1 }
     "19": { BEACON: 1, CONDUIT: 1, DIAMOND: 8, "ENCHANTED_BOOK@channeling": 1 }
-    "20": { ECHO_SHARD: 4, SCULK_CATALYST: 1, HEAVY_CORE: 1, OMINOUS_TRIAL_KEY: 4 }
-    "21": { PIGLIN_HEAD: 1, TRIDENT: 1 }
+    "20": { ECHO_SHARD: 4, SCULK_CATALYST: 1, OMINOUS_TRIAL_KEY: 4 }
+    "21": { PIGLIN_HEAD: 1, TRIDENT: 1, HEAVY_CORE: 1 }
     # 음반: 유황 동굴이 있으면 Bounce, 없으면 Creator (불길한 금고)
     "22": { SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: 1, ENCHANTED_GOLDEN_APPLE: 1, "MUSIC_DISC_BOUNCE?sulfur": 1, "MUSIC_DISC_CREATOR?!sulfur": 1, MUSIC_DISC_RELIC: 1 }
   # 도전과제 조건 (재료는 미리 넣을 수 있지만, 조건을 채워야 강화 버튼이 눌림)
