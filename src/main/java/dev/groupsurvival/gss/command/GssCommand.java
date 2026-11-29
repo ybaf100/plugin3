@@ -30,7 +30,11 @@ public final class GssCommand implements CommandExecutor {
     private final WorldBorderFeature border;
     private final ServerStateFeature state;
 
-    public GssCommand(ElytraFeature elytra, UpgradeFeature upgrades, WorldBorderFeature border, ServerStateFeature state) {
+    private final dev.groupsurvival.gss.feature.BorderLogFeature borderLogs;
+
+    public GssCommand(ElytraFeature elytra, UpgradeFeature upgrades, WorldBorderFeature border, ServerStateFeature state,
+                      dev.groupsurvival.gss.feature.BorderLogFeature borderLogs) {
+        this.borderLogs = borderLogs;
         this.elytra = elytra;
         this.upgrades = upgrades;
         this.border = border;
@@ -52,6 +56,11 @@ public final class GssCommand implements CommandExecutor {
             case "saturation" -> upgrade(sender, args, upgrades.saturationTrack());
             case "maintenance" -> maintenance(sender, args);
             case "state" -> state.status().forEach(sender::sendMessage);
+            case "logs" -> {
+                if (borderLogs == null) sender.sendMessage("[GSS] 원목 기록 기능이 꺼져 있습니다.");
+                else if (args.length >= 2 && args[1].equalsIgnoreCase("scan")) borderLogs.scanExisting(sender::sendMessage);
+                else borderLogs.status().forEach(sender::sendMessage);
+            }
             case "border" -> {
                 if (border == null) sender.sendMessage("[GSS] 월드보더 기능이 꺼져 있습니다.");
                 else border.status().forEach(sender::sendMessage);
@@ -64,6 +73,7 @@ public final class GssCommand implements CommandExecutor {
                 sender.sendMessage("        gss border  (월드보더 단계 확인)");
                 sender.sendMessage("        gss maintenance <on [이유]|off>  (점검 모드)");
                 sender.sendMessage("        gss state  (서버 상태 확인)");
+                sender.sendMessage("        gss logs [scan]  (월드보더 안에서 발견된 원목 종류 / 이미 생성된 청크 검사)");
             }
         }
         return true;

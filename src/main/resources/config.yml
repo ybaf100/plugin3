@@ -196,6 +196,9 @@ upgrade-ready-bar:
 #  - 재료는 나눠서 넣을 수 있고, 넣은 재료는 돌려받을 수 없음
 #  - 재료 키: 아이템 이름(Material) 또는 그룹
 #    #concrete = 아무 색 콘크리트, #cooked_meat = 구운 고기/생선 (날것 불가)
+#    #border_logs = 월드보더 안에서 발견된 원목 종류마다 이 개수 (예: "#border_logs": 1)
+#    #distinct_sherds = 서로 다른 도자기 조각 N종 (종류마다 1개)
+#    아이템@마법 = 그 마법이 부여된 아이템 (예: "ENCHANTED_BOOK@channeling" = 뇌우 마법이 부여된 책)
 #  - 한 단계 재료는 최대 18종류
 #  - 이름을 바꾼/마법이 부여된 아이템도 인정. 셜커 상자 안의 아이템은 해당 없음
 # ─────────────────────────────────────────────
@@ -203,22 +206,23 @@ health-upgrade:
   # 시작 하트 (마크 기본은 10하트)
   start-hearts: 8
   # "현재 하트" -> 다음 하트로 가는 데 필요한 재료. 마지막 단계 다음이 최대 하트 (22 -> 23)
+  # 탐험 유도형: 단계마다 다른 콘텐츠를 하게 만드는 재료
   steps:
-    "8":  { APPLE: 16 }
-    "9":  { STONE: 64 }
-    "10": { IRON_INGOT: 32, WHEAT: 64 }
-    "11": { AMETHYST_SHARD: 64, "#concrete": 64 }
-    "12": { DIAMOND: 16, EMERALD: 64 }
-    "13": { QUARTZ_BLOCK: 64, BLAZE_POWDER: 16 }
-    "14": { GOLDEN_APPLE: 16, WITHER_SKELETON_SKULL: 1, PUFFERFISH: 16 }
-    "15": { ENDER_EYE: 32, END_CRYSTAL: 16 }
-    "16": { DIAMOND: 64, HEART_OF_THE_SEA: 1 }
-    "17": { DIAMOND: 64, DRAGON_HEAD: 2 }
-    "18": { DIAMOND_BLOCK: 32, TOTEM_OF_UNDYING: 4 }
-    "19": { DIAMOND_BLOCK: 64, BEACON: 1 }
-    "20": { NETHER_WART: 192, GOLDEN_CARROT: 640 }
-    "21": { DRAGON_BREATH: 64, TRIDENT: 2 }
-    "22": { DIAMOND_BLOCK: 192, CONDUIT: 1, SPONGE: 16 }
+    "8":  { APPLE: 16 }                                                       # 기본 생존
+    "9":  { STONE: 64 }                                                       # 기본 채굴 (구운 돌)
+    "10": { "#border_logs": 1, ABANDONED_CAMP_MAP: 1 }                        # 신규 바이옴 탐험: 월드보더 안의 모든 원목 1개씩 + 버려진 야영지 지도
+    "11": { AMETHYST_SHARD: 16, SULFUR: 16, SULFUR_CUBE_BUCKET: 1 }           # 동굴 탐험
+    "12": { DIAMOND: 8, "#distinct_sherds": 3 }                               # 채굴, 고고학 (서로 다른 도자기 조각 3종)
+    "13": { BLAZE_ROD: 8, GHAST_TEAR: 4, MAGMA_CREAM: 8 }                     # 네더 요새, 네더 탐험
+    "14": { BREEZE_ROD: 8, TRIAL_KEY: 2, RESIN_CLUMP: 16 }                    # 시련의 회당, 창백한 정원
+    "15": { ENDER_EYE: 16, ECHO_SHARD: 4, SCULK_CATALYST: 1 }                 # 요새, 고대 도시
+    "16": { HEART_OF_THE_SEA: 1, SPONGE: 4, NAUTILUS_SHELL: 4 }               # 묻힌 보물, 해저 유적, 낚시
+    "17": { NETHERITE_INGOT: 1, NETHERITE_UPGRADE_SMITHING_TEMPLATE: 1, PIGLIN_HEAD: 1 }   # 보루 잔해, 충전된 크리퍼
+    "18": { TOTEM_OF_UNDYING: 2, VEX_ARMOR_TRIM_SMITHING_TEMPLATE: 1, "ENCHANTED_BOOK@channeling": 1 }   # 습격, 삼림 대저택, 마법 부여
+    "19": { BEACON: 1, CONDUIT: 1, DIAMOND: 8 }                               # 위더 토벌, 해양 탐험
+    "20": { HEAVY_CORE: 1, OMINOUS_TRIAL_KEY: 4, ENCHANTED_GOLDEN_APPLE: 1 }  # 불길한 시련, 희귀 보물
+    "21": { DRAGON_BREATH: 32, DRAGON_HEAD: 1, ELYTRA: 1, SHULKER_SHELL: 8 }  # 엔더 드래곤, 엔드 도시
+    "22": { DIAMOND: 16, SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: 1, TRIDENT: 1, MUSIC_DISC_BOUNCE: 1, MUSIC_DISC_RELIC: 1 }   # 최종 종합 탐험
   # 도전과제 조건 (재료는 미리 넣을 수 있지만, 조건을 채워야 강화 버튼이 눌림)
   #   "현재 하트": 숫자        = 전체 도전과제 중 그 개수 이상 달성 (레시피 해금 제외, 26.3 기준 126개)
   #   "현재 하트": [키, 키 ...] = 목록의 도전과제를 모두 달성
@@ -279,6 +283,12 @@ saturation-upgrade:
     "0":
       - minecraft:husbandry/balanced_diet   # 균형 잡힌 식단 (모든 음식 먹기)
 
+
+border-logs:
+  # 월드보더 안(설정된 단계 중 가장 큰 단계 기준)에서 실제로 생성된 원목 종류를 기록 (청크가 처음 로드될 때)
+  # Chunky 로 미리 생성하면 전체가 기록됨. 콘솔에서 "gss logs" 로 확인
+  # 강화 재료에 "#border_logs": 개수  를 쓰면 기록된 원목 종류마다 그 개수가 필요 (보더 단계를 늘리면 범위도 늘어남)
+  enabled: true
 
 group-log:
   # 3명 이상이 오래 함께 있으면 로그만 남김 (패널티 없음) → logs/시스템/과밀.log

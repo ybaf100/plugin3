@@ -120,7 +120,29 @@ public final class UpgradeTrack {
     }
 
     public List<Requirement> requirements(int level) {
-        return steps.getOrDefault(level, List.of());
+        List<Requirement> list = steps.getOrDefault(level, List.of());
+        Requirement logs = null;
+        for (Requirement requirement : list) {
+            if (requirement.key().equals(Requirement.BORDER_LOGS)) logs = requirement;
+        }
+        if (logs == null) return list;
+        // "#border_logs" → 월드보더 안에서 발견된 원목 종류마다 하나씩 (새로 발견되면 바로 늘어남)
+        List<org.bukkit.Material> found = dev.groupsurvival.gss.feature.BorderLogFeature.found();
+        if (found.isEmpty()) return list;
+        List<Requirement> expanded = new ArrayList<>();
+        for (Requirement requirement : list) {
+            if (requirement != logs) {
+                expanded.add(requirement);
+                continue;
+            }
+            for (org.bukkit.Material log : found) {
+                boolean listed = false;
+                for (Requirement other : list) if (other.key().equals(log.name())) listed = true;
+                if (!listed) expanded.add(new Requirement(log.name(), log, logs.amount(),
+                        net.kyori.adventure.text.Component.translatable(log.translationKey())));
+            }
+        }
+        return expanded.size() > MAX_REQUIREMENTS ? List.copyOf(expanded.subList(0, MAX_REQUIREMENTS)) : expanded;
     }
 
     /** level -> level+1 강화의 도전과제 조건 (없으면 null) */

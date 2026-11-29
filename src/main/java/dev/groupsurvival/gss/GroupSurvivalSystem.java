@@ -14,6 +14,7 @@ import dev.groupsurvival.gss.feature.DragonFeature;
 import dev.groupsurvival.gss.feature.ElytraFeature;
 import dev.groupsurvival.gss.feature.HandSwapActionFeature;
 import dev.groupsurvival.gss.feature.NightVisionFeature;
+import dev.groupsurvival.gss.feature.BorderLogFeature;
 import dev.groupsurvival.gss.feature.GroupLogFeature;
 import dev.groupsurvival.gss.feature.OfflineBodyFeature;
 import dev.groupsurvival.gss.feature.PlayerHeadFeature;
@@ -43,6 +44,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
     private FileLog fileLog;
     private UpgradeFeature upgrades;
     private OfflineBodyFeature offlineBodies;
+    private BorderLogFeature borderLogs;
 
     @Override
     public void onEnable() {
@@ -64,6 +66,11 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             Objects.requireNonNull(getCommand("nv")).setExecutor(nightVision);
         }
 
+        if (getConfig().getBoolean("border-logs.enabled", true)) {
+            borderLogs = new BorderLogFeature(this);
+            register(borderLogs);
+            getServer().getScheduler().runTask(this, borderLogs::scanLoaded);
+        }
         upgrades = new UpgradeFeature(this, fileLog, effects, nightVision);
         register(upgrades);
         for (String command : new String[]{"강화", "체력강화", "성급함강화", "포화강화", "성급함"}) {
@@ -80,7 +87,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         }
         ServerStateFeature serverState = new ServerStateFeature(this, border);
         register(serverState);
-        Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState));
+        Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs));
 
         register(new DragonFeature(this));
         if (getConfig().getBoolean("silverfish.remove", true)) {
@@ -156,6 +163,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
     public void onDisable() {
         if (upgrades != null) upgrades.closeAll();
         if (offlineBodies != null) offlineBodies.shutdown();
+        if (borderLogs != null) borderLogs.save();
         if (PacketEvents.getAPI() != null) {
             for (PacketListenerCommon listener : packetListeners) {
                 PacketEvents.getAPI().getEventManager().unregisterListener(listener);
@@ -172,19 +180,55 @@ public final class GroupSurvivalSystem extends JavaPlugin {
     /**
      * 플러그인을 업데이트해도 서버의 config.yml 은 덮어쓰지 않으므로, 새 버전에서 생긴 설정 항목은
      * 기본값으로 채워 넣고 저장함 (이미 있는 값은 건드리지 않음).
+     * 재료표(steps)·도전과제 조건(advancements)은 통째로 하나로 봄: 이미 있으면 안에 아무것도 섞어 넣지 않음.
      */
     private void addMissingConfig() {
         var config = getConfig();
         var defaults = config.getDefaults();
         if (defaults == null) return;
         java.util.List<String> added = new java.util.ArrayList<>();
+        boolean migrated = migrateOldHealthSteps(config);
+        // 처음부터 있던 재료표만 "사용자가 정한 표"로 봄 (없던 표는 통째로 새로 넣음)
+        java.util.Set<String> existing = new java.util.HashSet<>();
+        for (String key : defaults.getKeys(true)) {
+            String atomic = atomicParent(key);
+            if (atomic != null && config.isSet(atomic)) existing.add(atomic);
+        }
         for (String key : defaults.getKeys(true)) {
             if (defaults.isConfigurationSection(key) || config.isSet(key)) continue;
+            String atomic = atomicParent(key);
+            if (atomic != null && existing.contains(atomic)) continue; // 사용자가 정한 재료표 안에는 섞어 넣지 않음
             config.set(key, defaults.get(key));
             added.add(key);
         }
-        if (added.isEmpty()) return;
+        if (added.isEmpty() && !migrated) return;
         saveConfig();
-        getLogger().info("config.yml 에 새 설정 " + added.size() + "개를 기본값으로 추가했습니다: " + String.join(", ", added));
+        if (!added.isEmpty()) getLogger().info("config.yml 에 새 설정 " + added.size() + "개를 기본값으로 추가했습니다: " + String.join(", ", added));
+    }
+
+    /** key 가 재료표/도전과제 조건 안에 있으면 그 표의 경로 (예: health-upgrade.steps) */
+    private static String atomicParent(String key) {
+        String[] parts = key.split("\\.");
+        StringBuilder path = new StringBuilder();
+        for (int i = 0; i < parts.length - 1; i++) {
+            if (i > 0) path.append('.');
+            path.append(parts[i]);
+            if (parts[i].equals("steps") || parts[i].equals("advancements")) return path.toString();
+        }
+        return null;
+    }
+
+    /** 체력 재료표가 예전 기본값 그대로이면(직접 고친 적이 없으면) 새 탐험형 재료표로 바꿈 */
+    private boolean migrateOldHealthSteps(org.bukkit.configuration.file.FileConfiguration config) {
+        String p = "health-upgrade.steps.";
+        boolean old = config.getInt(p + "8.APPLE") == 16 && config.getInt(p + "9.STONE") == 64
+                && config.getInt(p + "10.IRON_INGOT") == 32 && config.getInt(p + "10.WHEAT") == 64
+                && config.getInt(p + "20.NETHER_WART") == 192 && config.getInt(p + "20.GOLDEN_CARROT") == 640
+                && config.getInt(p + "22.DIAMOND_BLOCK") == 192 && config.getInt(p + "22.SPONGE") == 16
+                && config.isSet(p + "10.IRON_INGOT");
+        if (!old) return false;
+        config.set("health-upgrade.steps", null); // 아래에서 새 기본 재료표가 통째로 들어감
+        getLogger().info("체력 강화 재료표가 예전 기본값이라 새 탐험형 재료표로 바꿨습니다 (직접 고친 재료표는 바꾸지 않음)");
+        return true;
     }
 }

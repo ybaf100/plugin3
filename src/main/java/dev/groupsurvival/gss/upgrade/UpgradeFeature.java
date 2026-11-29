@@ -374,11 +374,7 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
         ItemStack[] storage = player.getInventory().getStorageContents(); // 투입함에서 넣을 수 있는 칸 (0~35)
         for (Requirement requirement : track.requirements(level)) {
             int need = requirement.amount() - progress.getOrDefault(requirement.key(), 0);
-            for (ItemStack stack : storage) {
-                if (need <= 0) break;
-                if (stack != null && !stack.getType().isAir() && requirement.matches(stack.getType())) need -= stack.getAmount();
-            }
-            if (need > 0) return false;
+            if (need > 0 && requirement.usable(storage, progress) < need) return false;
         }
         return true;
     }
@@ -622,9 +618,15 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
             fail(player, "이미 최대 단계입니다");
             return;
         }
+        Map<String, Integer> progress = data.progress(player, track);
         Requirement requirement = null;
         for (Requirement candidate : track.requirements(level)) {
-            if (candidate.matches(stack.getType())) {
+            if (!candidate.matches(stack)) continue;
+            if (requirement == null) requirement = candidate;
+            // 같은 아이템이 여러 재료에 해당하면 아직 덜 채운 쪽부터
+            boolean open = progress.getOrDefault(candidate.key(), 0) < candidate.amount()
+                    && (!candidate.distinct() || progress.getOrDefault(candidate.typeKey(stack.getType()), 0) <= 0);
+            if (open) {
                 requirement = candidate;
                 break;
             }
@@ -633,7 +635,6 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
             fail(player, Component.translatable(stack.getType().translationKey()).append(Component.text("은(는) 이 단계의 재료가 아닙니다")));
             return;
         }
-        Map<String, Integer> progress = data.progress(player, track);
         int have = progress.getOrDefault(requirement.key(), 0);
         int remaining = requirement.amount() - have;
         if (remaining <= 0) {
@@ -641,7 +642,28 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
             return;
         }
         int take;
-        if (one) {
+        if (requirement.distinct()) {
+            // 서로 다른 종류: 종류마다 1개만 (쉬프트+클릭이면 인벤토리의 아직 안 넣은 종류를 전부 1개씩)
+            take = 0;
+            List<Integer> slots = new ArrayList<>();
+            slots.add(slot);
+            if (!one) for (int i = 0; i < 36; i++) if (i != slot) slots.add(i);
+            for (int i : slots) {
+                if (take >= remaining) break;
+                ItemStack item = inventory.getItem(i);
+                if (!requirement.matches(item)) continue;
+                String typeKey = requirement.typeKey(item.getType());
+                if (progress.getOrDefault(typeKey, 0) > 0) continue;
+                progress.put(typeKey, 1);
+                item.setAmount(item.getAmount() - 1);
+                inventory.setItem(i, item.getAmount() > 0 ? item : null);
+                take++;
+            }
+            if (take == 0) {
+                fail(player, Component.translatable(stack.getType().translationKey()).append(Component.text("은(는) 이미 넣은 종류입니다 (다른 종류가 필요합니다)")));
+                return;
+            }
+        } else if (one) {
             take = 1;
             stack.setAmount(stack.getAmount() - 1);
             inventory.setItem(slot, stack.getAmount() > 0 ? stack : null);
@@ -655,7 +677,7 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
             for (int i : slots) {
                 if (take >= remaining) break;
                 ItemStack item = inventory.getItem(i);
-                if (item == null || item.getType().isAir() || !requirement.matches(item.getType())) continue;
+                if (!requirement.matches(item)) continue;
                 int n = Math.min(remaining - take, item.getAmount());
                 item.setAmount(item.getAmount() - n);
                 inventory.setItem(i, item.getAmount() > 0 ? item : null);

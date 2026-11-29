@@ -213,10 +213,7 @@ final class UpgradeScreens {
         for (Requirement r : reqs) {
             int have = Math.min(r.amount(), progress.getOrDefault(r.key(), 0));
             boolean done = have >= r.amount();
-            int inInventory = 0;
-            for (ItemStack stack : storage) {
-                if (stack != null && !stack.getType().isAir() && r.matches(stack.getType())) inInventory += stack.getAmount();
-            }
+            int inInventory = r.usable(storage, progress); // 종류별 재료는 아직 안 넣은 서로 다른 종류 수
             TextComponent.Builder line = Component.text()
                     .append(colored(r.name(), done ? NamedTextColor.GREEN : NamedTextColor.WHITE))
                     .append(Component.text("  "))
