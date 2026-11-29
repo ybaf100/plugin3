@@ -1,6 +1,7 @@
 package dev.groupsurvival.gss.upgrade;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -18,11 +19,13 @@ import org.bukkit.inventory.meta.EnchantmentStorageMeta;
  *   #border_logs      = 월드보더(가장 큰 단계) 안에서 발견된 원목 종류마다 이 개수 (UpgradeTrack 에서 원목별 재료로 펼침)
  *   #distinct_sherds  = 서로 다른 도자기 조각 N종 (종류마다 1개, 같은 종류는 한 번만)
  *   아이템@마법        = 그 마법이 부여된 아이템 (예: ENCHANTED_BOOK@channeling = 뇌우 마법이 부여된 책)
- *   아이템?블록        = 월드보더 안에서 그 블록이 발견됐을 때만 요구 (예: RESIN_CLUMP?pale_oak_log = 창백한 정원이 있을 때만 수지 덩어리)
+ *   아이템?블록        = 월드보더 안에서 그 블록이 발견됐을 때만 요구 (예: POPLAR_LOG?poplar_log = 포플러가 있을 때만 포플러 원목)
+ *   아이템?!블록       = 그 블록이 발견되지 않았을 때만 요구 (대체 재료). & 로 여러 조건을 묶음
+ *                        (예: DRIPSTONE_BLOCK?!sulfur&dripstone_block = 유황 동굴이 없고 점적석 동굴이 있을 때)
  * 이름이 바뀌었거나 마법이 부여된 아이템도 종류만 맞으면 인정.
  */
 public record Requirement(String key, Material icon, int amount, Component name, boolean distinct, Enchantment enchantment,
-                          String group, Material condition) {
+                          String group, List<Material> requires, List<Material> excludes) {
 
     public static final String BORDER_LOGS = "#border_logs";
     public static final String DISTINCT_SHERDS = "#distinct_sherds";
@@ -35,19 +38,31 @@ public record Requirement(String key, Material icon, int amount, Component name,
     public static final String BORDER_LOGS_NAME = "월드보더 내에서 얻을 수 있는 모든 원목";
 
     public Requirement(String key, Material icon, int amount, Component name) {
-        this(key, icon, amount, name, false, null, null, null);
+        this(key, icon, amount, name, false, null, null, List.of(), List.of());
     }
 
     public Requirement(String key, Material icon, int amount, Component name, boolean distinct, Enchantment enchantment) {
-        this(key, icon, amount, name, distinct, enchantment, null, null);
+        this(key, icon, amount, name, distinct, enchantment, null, List.of(), List.of());
     }
 
     public Requirement(String key, Material icon, int amount, Component name, boolean distinct, Enchantment enchantment, String group) {
-        this(key, icon, amount, name, distinct, enchantment, group, null);
+        this(key, icon, amount, name, distinct, enchantment, group, List.of(), List.of());
     }
 
-    private Requirement withCondition(Material block) {
-        return new Requirement(key, icon, amount, name, distinct, enchantment, group, block);
+    private Requirement withConditions(List<Material> requires, List<Material> excludes) {
+        return new Requirement(key, icon, amount, name, distinct, enchantment, group, List.copyOf(requires), List.copyOf(excludes));
+    }
+
+    /** 조건이 붙은 재료인지 */
+    public boolean conditional() {
+        return !requires.isEmpty() || !excludes.isEmpty();
+    }
+
+    /** 조건 판단: requires 는 모두 발견, excludes 는 모두 미발견이어야 요구 */
+    public boolean conditionMet(java.util.function.Predicate<Material> found) {
+        for (Material block : requires) if (!found.test(block)) return false;
+        for (Material block : excludes) if (found.test(block)) return false;
+        return true;
     }
 
     /** 묶음 재료(#border_logs)를 펼친 재료 하나 (예: 참나무 원목, 묶음 = 월드보더 내에서 얻을 수 있는 모든 원목) */
@@ -59,9 +74,16 @@ public record Requirement(String key, Material icon, int amount, Component name,
         String key = rawKey.trim();
         int question = key.indexOf('?');
         if (question > 0) {
-            Material block = Material.matchMaterial(key.substring(question + 1).trim().toUpperCase(Locale.ROOT));
-            if (block == null || !block.isBlock()) throw new IllegalArgumentException("알 수 없는 블록 (조건): " + rawKey);
-            return parse(key.substring(0, question), amount).withCondition(block);
+            List<Material> requires = new java.util.ArrayList<>(), excludes = new java.util.ArrayList<>();
+            for (String part : key.substring(question + 1).split("&")) {
+                String name = part.trim();
+                boolean not = name.startsWith("!");
+                if (not) name = name.substring(1).trim();
+                Material block = Material.matchMaterial(name.toUpperCase(Locale.ROOT));
+                if (block == null || !block.isBlock()) throw new IllegalArgumentException("알 수 없는 블록 (조건): " + rawKey);
+                (not ? excludes : requires).add(block);
+            }
+            return parse(key.substring(0, question), amount).withConditions(requires, excludes);
         }
         if (key.equalsIgnoreCase("#concrete")) {
             return new Requirement("#concrete", Material.WHITE_CONCRETE, amount, Component.text("콘크리트 (아무 색)"));

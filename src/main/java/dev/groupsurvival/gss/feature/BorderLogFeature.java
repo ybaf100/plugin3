@@ -36,8 +36,8 @@ public final class BorderLogFeature implements Listener {
             Material.JUNGLE_LOG, Material.ACACIA_LOG, Material.DARK_OAK_LOG, Material.MANGROVE_LOG, Material.CHERRY_LOG,
             Material.PALE_OAK_LOG, Material.POPLAR_LOG);
 
-    /** 원목 외에 기록하는 블록 (조건부 재료용: 유황 = 유황 동굴) */
-    public static final List<Material> OTHER_BLOCKS = List.of(Material.SULFUR);
+    /** 원목 외에 기록하는 블록 (조건부 재료용: 유황 = 유황 동굴, 점적석 블록 = 점적석 동굴, 이끼 블록 = 무성한 동굴) */
+    public static final List<Material> OTHER_BLOCKS = List.of(Material.SULFUR, Material.DRIPSTONE_BLOCK, Material.MOSS_BLOCK);
     /** 원목 + 그 밖의 기록 대상 */
     private static final List<Material> TRACKED;
 
@@ -47,7 +47,7 @@ public final class BorderLogFeature implements Listener {
         TRACKED = List.copyOf(all);
     }
 
-    private static final int SCAN_VERSION = 2; // 기록 대상이 늘면 올림 (이미 검사한 청크도 다시 검사)
+    private static final int SCAN_VERSION = 3; // 기록 대상이 늘면 올림 (이미 검사한 청크도 다시 검사)
     /** 지금까지 발견된 원목 (강화 재료에서 읽음) */
     private static final Set<Material> found = ConcurrentHashMap.newKeySet();
 

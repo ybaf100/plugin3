@@ -122,9 +122,8 @@ public final class UpgradeTrack {
     public List<Requirement> requirements(int level) {
         List<Requirement> list = steps.getOrDefault(level, List.of());
         // "아이템?블록": 월드보더 안에서 그 블록이 발견되지 않았으면 빼기 (예: 창백한 정원이 없으면 수지 덩어리 없음)
-        if (list.stream().anyMatch(r -> r.condition() != null)) {
-            list = list.stream().filter(r -> r.condition() == null
-                    || dev.groupsurvival.gss.feature.BorderLogFeature.hasBlock(r.condition())).toList();
+        if (list.stream().anyMatch(Requirement::conditional)) {
+            list = list.stream().filter(r -> r.conditionMet(dev.groupsurvival.gss.feature.BorderLogFeature::hasBlock)).toList();
         }
         Requirement logs = null;
         for (Requirement requirement : list) {

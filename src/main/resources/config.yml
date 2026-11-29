@@ -199,7 +199,9 @@ upgrade-ready-bar:
 #    #border_logs = 월드보더 내에서 얻을 수 있는 모든 원목: 월드보더 안에서 발견된 원목 종류 + 네더 자루 2종, 종류마다 이 개수
 #    #distinct_sherds = 서로 다른 도자기 조각 N종 (종류마다 1개)
 #    아이템@마법 = 그 마법이 부여된 아이템 (예: "ENCHANTED_BOOK@channeling" = 뇌우 마법이 부여된 책)
-#    아이템?블록 = 월드보더 안에서 그 블록이 발견됐을 때만 요구 (예: "RESIN_CLUMP?pale_oak_log", 블록은 원목 10종과 SULFUR)
+#    아이템?블록 = 월드보더 안에서 그 블록이 발견됐을 때만 요구 (예: "POPLAR_LOG?poplar_log")
+#    아이템?!블록 = 발견되지 않았을 때만 요구 (대체 재료), & 로 여러 조건 (예: "DRIPSTONE_BLOCK?!sulfur&dripstone_block")
+#    조건에 쓸 수 있는 블록: 원목 10종, SULFUR(유황 동굴), DRIPSTONE_BLOCK(점적석 동굴), MOSS_BLOCK(무성한 동굴)
 #  - 한 단계 재료는 최대 18종류
 #  - 이름을 바꾼/마법이 부여된 아이템도 인정. 셜커 상자 안의 아이템은 해당 없음
 # ─────────────────────────────────────────────
@@ -213,17 +215,19 @@ health-upgrade:
     "9":  { STONE: 64 }                                                       # 구운 돌
     "10": { AMETHYST_SHARD: 16, DIAMOND: 8 }
     "11": { "POPLAR_LOG?poplar_log": 32, ABANDONED_CAMP_MAP: 1, "#distinct_sherds": 3 }
-    "12": { "SULFUR?sulfur": 16, "SULFUR_CUBE_BUCKET?sulfur": 1 }
+    # 유황 동굴이 있으면 유황 2종, 없으면 점적석 동굴·무성한 동굴 재료 (대체 재료도 보더 안에 있을 때만)
+    "12": { "SULFUR?sulfur": 16, "SULFUR_CUBE_BUCKET?sulfur": 1, "DRIPSTONE_BLOCK?!sulfur&dripstone_block": 16, "GLOW_BERRIES?!sulfur&moss_block": 16, "AXOLOTL_BUCKET?!sulfur&moss_block": 1 }
     "13": { BLAZE_ROD: 8, GHAST_TEAR: 4, MAGMA_CREAM: 8 }
     "14": { BREEZE_ROD: 8, TRIAL_KEY: 2 }
     "15": { HEART_OF_THE_SEA: 1, SPONGE: 4, NAUTILUS_SHELL: 4 }
     "16": { NETHERITE_INGOT: 1, NETHERITE_UPGRADE_SMITHING_TEMPLATE: 1, ENDER_EYE: 16 }
     "17": { DRAGON_BREATH: 32, DRAGON_HEAD: 1, ELYTRA: 1, SHULKER_SHELL: 8 }
-    "18": { TOTEM_OF_UNDYING: 2, VEX_ARMOR_TRIM_SMITHING_TEMPLATE: 1, "RESIN_CLUMP?pale_oak_log": 16, "#border_logs": 1 }
+    "18": { TOTEM_OF_UNDYING: 2, VEX_ARMOR_TRIM_SMITHING_TEMPLATE: 1, "#border_logs": 1 }
     "19": { BEACON: 1, CONDUIT: 1, DIAMOND: 8, "ENCHANTED_BOOK@channeling": 1 }
     "20": { ECHO_SHARD: 4, SCULK_CATALYST: 1, HEAVY_CORE: 1, OMINOUS_TRIAL_KEY: 4 }
     "21": { PIGLIN_HEAD: 1, TRIDENT: 1 }
-    "22": { SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: 1, ENCHANTED_GOLDEN_APPLE: 1, MUSIC_DISC_BOUNCE: 1, MUSIC_DISC_RELIC: 1 }
+    # 음반: 유황 동굴이 있으면 Bounce, 없으면 Creator (불길한 금고)
+    "22": { SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: 1, ENCHANTED_GOLDEN_APPLE: 1, "MUSIC_DISC_BOUNCE?sulfur": 1, "MUSIC_DISC_CREATOR?!sulfur": 1, MUSIC_DISC_RELIC: 1 }
   # 도전과제 조건 (재료는 미리 넣을 수 있지만, 조건을 채워야 강화 버튼이 눌림)
   #   "현재 하트": 숫자        = 전체 도전과제 중 그 개수 이상 달성 (레시피 해금 제외, 26.3 기준 126개)
   #   "현재 하트": [키, 키 ...] = 목록의 도전과제를 모두 달성

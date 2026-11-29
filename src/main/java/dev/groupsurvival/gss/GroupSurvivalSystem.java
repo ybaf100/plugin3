@@ -230,7 +230,10 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         boolean exploration = config.getInt(p + "8.APPLE") == 16 && config.getInt(p + "13.BLAZE_ROD") == 8
                 && config.getInt(p + "16.HEART_OF_THE_SEA") == 1 && config.getInt(p + "17.NETHERITE_INGOT") == 1
                 && config.getInt(p + "22.MUSIC_DISC_RELIC") == 1;
-        if (!original && !exploration) return false;
+        // 바로 이전 재료표들 (대체 재료가 없던 것, 수지 덩어리가 있던 것)
+        boolean beforeAlternatives = config.getInt(p + "15.HEART_OF_THE_SEA") == 1 && config.getInt(p + "21.PIGLIN_HEAD") == 1
+                && (config.getInt(p + "22.MUSIC_DISC_BOUNCE") == 1 || config.getInt(p + "18.RESIN_CLUMP?pale_oak_log") == 16);
+        if (!original && !exploration && !beforeAlternatives) return false;
         config.set("health-upgrade.steps", null); // 아래에서 새 기본 재료표가 통째로 들어감
         getLogger().info("체력 강화 재료표가 예전 기본값이라 새 재료표로 바꿨습니다 (직접 고친 재료표는 바꾸지 않음)");
         return true;
