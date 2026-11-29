@@ -20,7 +20,8 @@ import org.bukkit.inventory.meta.EnchantmentStorageMeta;
  *   아이템@마법        = 그 마법이 부여된 아이템 (예: ENCHANTED_BOOK@channeling = 뇌우 마법이 부여된 책)
  * 이름이 바뀌었거나 마법이 부여된 아이템도 종류만 맞으면 인정.
  */
-public record Requirement(String key, Material icon, int amount, Component name, boolean distinct, Enchantment enchantment) {
+public record Requirement(String key, Material icon, int amount, Component name, boolean distinct, Enchantment enchantment,
+                          String group) {
 
     public static final String BORDER_LOGS = "#border_logs";
     public static final String DISTINCT_SHERDS = "#distinct_sherds";
@@ -29,8 +30,20 @@ public record Requirement(String key, Material icon, int amount, Component name,
             Material.COOKED_CHICKEN, Material.COOKED_MUTTON, Material.COOKED_RABBIT, Material.COOKED_COD,
             Material.COOKED_SALMON);
 
+    /** 월드보더 내에서 얻을 수 있는 모든 원목 (묶음 이름) */
+    public static final String BORDER_LOGS_NAME = "월드보더 내에서 얻을 수 있는 모든 원목";
+
     public Requirement(String key, Material icon, int amount, Component name) {
-        this(key, icon, amount, name, false, null);
+        this(key, icon, amount, name, false, null, null);
+    }
+
+    public Requirement(String key, Material icon, int amount, Component name, boolean distinct, Enchantment enchantment) {
+        this(key, icon, amount, name, distinct, enchantment, null);
+    }
+
+    /** 묶음 재료(#border_logs)를 펼친 재료 하나 (예: 참나무 원목, 묶음 = 월드보더 내에서 얻을 수 있는 모든 원목) */
+    public static Requirement grouped(Material material, int amount, String group) {
+        return new Requirement(material.name(), material, amount, Component.translatable(material.translationKey()), false, null, group);
     }
 
     public static Requirement parse(String rawKey, int amount) {
@@ -40,7 +53,8 @@ public record Requirement(String key, Material icon, int amount, Component name,
         }
         if (key.equalsIgnoreCase(BORDER_LOGS)) {
             // 원목이 아직 하나도 기록되지 않았을 때만 이 모양 그대로 남음 (채울 수 없음)
-            return new Requirement(BORDER_LOGS, Material.OAK_LOG, amount, Component.text("월드보더 안의 모든 원목 (아직 기록 없음)"));
+            return new Requirement(BORDER_LOGS, Material.OAK_LOG, amount,
+                    Component.text(BORDER_LOGS_NAME + " (아직 조사 중)"), false, null, BORDER_LOGS_NAME);
         }
         if (key.equalsIgnoreCase("#cooked_meat")) {
             return new Requirement("#cooked_meat", Material.COOKED_BEEF, amount, Component.text("구운 고기·생선 (종류 상관없음)"));

@@ -226,6 +226,15 @@ public final class GroupSurvivalSystem extends JavaPlugin {
                 && config.getInt(p + "20.NETHER_WART") == 192 && config.getInt(p + "20.GOLDEN_CARROT") == 640
                 && config.getInt(p + "22.DIAMOND_BLOCK") == 192 && config.getInt(p + "22.SPONGE") == 16
                 && config.isSet(p + "10.IRON_INGOT");
+        // 이전 탐험형 재료표 (원목이 10 → 11 에 있던 것): 원목을 14 → 15 로 옮기고 10 → 11 은 포플러 원목 + 야영지 지도
+        if (!old && config.getInt(p + "10.#border_logs") > 0 && config.getInt(p + "10.ABANDONED_CAMP_MAP") == 1
+                && config.getInt(p + "14.BREEZE_ROD") == 8 && !config.isSet(p + "14.#border_logs")) {
+            config.set(p + "10.#border_logs", null);
+            config.set(p + "10.POPLAR_LOG", 32);
+            config.set(p + "14.#border_logs", 1);
+            getLogger().info("체력 강화: \"월드보더 내에서 얻을 수 있는 모든 원목\"을 10 → 11 에서 14 → 15 로 옮겼습니다");
+            return true;
+        }
         if (!old) return false;
         config.set("health-upgrade.steps", null); // 아래에서 새 기본 재료표가 통째로 들어감
         getLogger().info("체력 강화 재료표가 예전 기본값이라 새 탐험형 재료표로 바꿨습니다 (직접 고친 재료표는 바꾸지 않음)");

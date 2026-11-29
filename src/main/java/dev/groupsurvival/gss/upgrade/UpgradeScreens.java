@@ -210,7 +210,14 @@ final class UpgradeScreens {
                     + "   (재료 " + doneCount + " / " + reqs.size() + "종 완료)", NamedTextColor.YELLOW), TEXT_WIDTH));
         }
 
+        String lastGroup = null;
         for (Requirement r : reqs) {
+            if (r.group() != null && !r.group().equals(lastGroup)) {
+                long count = reqs.stream().filter(x -> r.group().equals(x.group()) && !x.key().equals(Requirement.BORDER_LOGS)).count();
+                body.add(DialogBody.plainMessage(text("「" + r.group() + "」" + (count > 0 ? " " + count + "종 (네더 자루 포함)" : ""),
+                        NamedTextColor.AQUA), TEXT_WIDTH));
+            }
+            lastGroup = r.group();
             int have = Math.min(r.amount(), progress.getOrDefault(r.key(), 0));
             boolean done = have >= r.amount();
             int inInventory = r.usable(storage, progress); // 종류별 재료는 아직 안 넣은 서로 다른 종류 수
@@ -426,12 +433,14 @@ final class UpgradeScreens {
             boolean done = have >= r.amount();
             double ratio = (double) have / r.amount();
             int percent = (int) Math.floor(ratio * 100);
-            List<Component> lore = List.of(Component.empty(),
+            List<Component> lore = new ArrayList<>();
+            if (r.group() != null) lore.add(text("「" + r.group() + "」 중 하나", NamedTextColor.AQUA));
+            lore.addAll(List.of(Component.empty(),
                     text("넣은 수량: " + have + " / " + r.amount(), NamedTextColor.WHITE),
                     done ? text("✔ 완료", NamedTextColor.GREEN) : text("남은 수량: " + (r.amount() - have) + "개", NamedTextColor.YELLOW),
                     Component.empty(),
                     text("인벤토리에서 이 재료를 클릭해 넣으세요", NamedTextColor.GRAY),
-                    text("클릭: 1개 · 쉬프트+클릭: 인벤토리의 이 재료 전부", NamedTextColor.DARK_GRAY));
+                    text("클릭: 1개 · 쉬프트+클릭: 인벤토리의 이 재료 전부", NamedTextColor.DARK_GRAY)));
             inv.setItem(entry.getKey(), item(r.icon(), done ? 1 : r.amount() - have,
                     colored(r.name(), done ? NamedTextColor.GREEN : NamedTextColor.GOLD), lore, done));
             Material gauge = done ? Material.LIME_STAINED_GLASS_PANE
@@ -450,5 +459,29 @@ final class UpgradeScreens {
                 text("강화는 대화창의 [" + feature.actionWord(track, level) + "하기] 버튼으로 합니다", NamedTextColor.YELLOW)), false));
         inv.setItem(menu.backSlot(), item(Material.ARROW, 1, text("돌아가기", NamedTextColor.WHITE),
                 List.of(text("강화 화면으로 돌아갑니다", NamedTextColor.GRAY)), false));
+
+        // 묶음 재료(월드보더 내에서 얻을 수 있는 모든 원목)가 있으면 아랫줄 오른쪽에 종류 목록
+        List<Requirement> grouped = new ArrayList<>();
+        for (Requirement r : reqs) if (r.group() != null) grouped.add(r);
+        if (!grouped.isEmpty()) {
+            List<Component> lore = new ArrayList<>();
+            lore.add(Component.empty());
+            int done = 0;
+            for (Requirement r : grouped) {
+                if (r.key().equals(Requirement.BORDER_LOGS)) {
+                    lore.add(text("아직 월드보더 안의 원목을 조사하는 중입니다", NamedTextColor.GRAY));
+                    lore.add(text("(조사가 끝나면 필요한 원목 종류가 여기에 나옵니다)", NamedTextColor.DARK_GRAY));
+                    continue;
+                }
+                boolean ok = progress.getOrDefault(r.key(), 0) >= r.amount();
+                if (ok) done++;
+                NamedTextColor color = ok ? NamedTextColor.GREEN : NamedTextColor.RED;
+                lore.add(text(ok ? " ✔ " : " ✘ ", color).append(colored(r.name(), color)).append(text(" " + r.amount() + "개", color)));
+            }
+            lore.add(Component.empty());
+            lore.add(text("네더의 진홍 자루·뒤틀린 자루도 포함됩니다", NamedTextColor.GRAY));
+            String title = grouped.get(0).group() + (grouped.get(0).key().equals(Requirement.BORDER_LOGS) ? "" : " (" + done + " / " + grouped.size() + "종)");
+            inv.setItem(menu.size() - 1, item(Material.OAK_LOG, 1, text(title, NamedTextColor.AQUA), lore, false));
+        }
     }
 }

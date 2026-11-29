@@ -126,8 +126,9 @@ public final class UpgradeTrack {
             if (requirement.key().equals(Requirement.BORDER_LOGS)) logs = requirement;
         }
         if (logs == null) return list;
-        // "#border_logs" → 월드보더 안에서 발견된 원목 종류마다 하나씩 (새로 발견되면 바로 늘어남)
-        List<org.bukkit.Material> found = dev.groupsurvival.gss.feature.BorderLogFeature.found();
+        // "#border_logs" → 월드보더 안에서 발견된 원목 종류마다 하나씩 (새로 발견되면 바로 늘어남) + 네더 자루 2종
+        // 오버월드 원목이 아직 하나도 조사되지 않았으면 채울 수 없는 "조사 중" 재료 그대로
+        List<org.bukkit.Material> found = dev.groupsurvival.gss.feature.BorderLogFeature.required();
         if (found.isEmpty()) return list;
         List<Requirement> expanded = new ArrayList<>();
         for (Requirement requirement : list) {
@@ -138,8 +139,7 @@ public final class UpgradeTrack {
             for (org.bukkit.Material log : found) {
                 boolean listed = false;
                 for (Requirement other : list) if (other.key().equals(log.name())) listed = true;
-                if (!listed) expanded.add(new Requirement(log.name(), log, logs.amount(),
-                        net.kyori.adventure.text.Component.translatable(log.translationKey())));
+                if (!listed) expanded.add(Requirement.grouped(log, logs.amount(), Requirement.BORDER_LOGS_NAME));
             }
         }
         return expanded.size() > MAX_REQUIREMENTS ? List.copyOf(expanded.subList(0, MAX_REQUIREMENTS)) : expanded;

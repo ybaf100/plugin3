@@ -40,6 +40,17 @@ public final class BorderLogFeature implements Listener {
     /** 지금까지 발견된 원목 (강화 재료에서 읽음) */
     private static final Set<Material> found = ConcurrentHashMap.newKeySet();
 
+    /** 네더 자루 (네더는 월드보더가 없으므로 조사 없이 항상 포함) */
+    public static final List<Material> NETHER_STEMS = List.of(Material.CRIMSON_STEM, Material.WARPED_STEM);
+
+    /** 강화에 필요한 원목: 발견된 오버월드 원목 + 네더 자루. 오버월드 원목이 하나도 조사되지 않았으면 빈 목록 */
+    public static List<Material> required() {
+        List<Material> list = found();
+        if (list.isEmpty()) return list;
+        list.addAll(NETHER_STEMS);
+        return list;
+    }
+
     /** 발견된 원목 종류 (LOGS 순서) */
     public static List<Material> found() {
         List<Material> list = new ArrayList<>();
@@ -189,6 +200,7 @@ public final class BorderLogFeature implements Listener {
         long total = (long) Math.ceil((maxX - minX) / 16) * (long) Math.ceil((maxZ - minZ) / 16);
         lines.add("[GSS] 월드보더 안 원목: " + found().size() + " / " + LOGS.size() + "종 발견 (범위 "
                 + (int) (maxX - minX) + "×" + (int) (maxZ - minZ) + ", 검사한 청크 " + scanned + " / 약 " + total + ")");
+        lines.add("  (네더 자루 " + NETHER_STEMS + " 는 조사 없이 항상 포함)");
         for (Material log : LOGS) {
             lines.add("  " + (found.contains(log) ? "✔ " : "✘ ") + log.name()
                     + (firstSeen.containsKey(log) ? "  (처음 발견: " + firstSeen.get(log) + ")" : ""));
