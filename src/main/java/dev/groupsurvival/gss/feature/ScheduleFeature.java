@@ -20,13 +20,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.player.PlayerExpChangeEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * 일차 일정 (1일차, 2일차, 3일차 ...).
  * - 1일차 시작 = 서버 오픈 시각 (server-state.open-at). 다음 일차는 day-length-hours 마다, 또는 일차마다 at 으로 직접 지정
- * - 일차마다: 경험치 배율(xp-multiplier, 다음에 바뀔 때까지 유지), 겉날개 해금(elytra: true)
+ * - 일차마다: 경험치 배율(xp-multiplier, 다음에 바뀔 때까지 유지, 구슬·도전과제 보상 등 게임 안의 모든 경험치), 겉날개 해금(elytra: true)
  * - 월드보더 단계는 world-border.stages 의 day 로 연결 (WorldBorderFeature 가 dayStart 를 씀)
  * - 일차가 바뀌면 전체 공지 + logs/시스템/일차.log, 적용한 일차는 schedule.yml 에 저장 (재시작해도 다시 적용하지 않음)
  */
@@ -46,6 +45,7 @@ public final class ScheduleFeature implements Listener {
     private final TreeMap<Integer, Day> days = new TreeMap<>();
     private final File dataFile;
     private final YamlConfiguration data;
+    private final org.bukkit.NamespacedKey scaledKey;
 
     public ScheduleFeature(JavaPlugin plugin, FileLog log, ElytraFeature elytra) {
         this.plugin = plugin;
@@ -63,6 +63,7 @@ public final class ScheduleFeature implements Listener {
                     xp instanceof Number x ? x.doubleValue() : null, Boolean.TRUE.equals(raw.get("elytra"))));
         }
         if (start == null) plugin.getLogger().warning("server-state.open-at 이 비어 있어 일차 일정(1일차·2일차 ...)이 꺼져 있습니다.");
+        this.scaledKey = new org.bukkit.NamespacedKey(plugin, "xp_scaled");
         this.dataFile = new File(plugin.getDataFolder(), "schedule.yml"); // data.yml 은 월드보더가 따로 씀
         this.data = YamlConfiguration.loadConfiguration(dataFile);
     }
@@ -181,15 +182,60 @@ public final class ScheduleFeature implements Listener {
 
     // ───────────────────────── 경험치 배율 ─────────────────────────
 
-    @EventHandler(priority = EventPriority.HIGH)
-    public void onExp(PlayerExpChangeEvent event) {
-        double multiplier = xpMultiplier();
-        if (multiplier == 1.0 || event.getAmount() <= 0) return;
-        double scaled = event.getAmount() * multiplier;
+    private static int scale(int amount, double multiplier) {
+        double scaled = amount * multiplier;
         int whole = (int) Math.floor(scaled);
         if (ThreadLocalRandom.current().nextDouble() < scaled - whole) whole++; // 소수점은 확률로
-        event.setAmount(whole);
+        return whole;
     }
+
+    /**
+     * 경험치 구슬: 줍는 순간 구슬 값에 배율을 곱함 (몹·광석·제련·거래·낚시·번식·경험치 병 등 구슬로 오는 모든 경험치,
+     * 수선(Mending)으로 쓰이는 양 포함). 같은 구슬은 한 번만 곱함.
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onOrb(com.destroystokyo.paper.event.player.PlayerPickupExperienceEvent event) {
+        double multiplier = xpMultiplier();
+        if (multiplier == 1.0) return;
+        org.bukkit.entity.ExperienceOrb orb = event.getExperienceOrb();
+        var pdc = orb.getPersistentDataContainer();
+        if (pdc.has(scaledKey, org.bukkit.persistence.PersistentDataType.BOOLEAN)) return;
+        pdc.set(scaledKey, org.bukkit.persistence.PersistentDataType.BOOLEAN, true);
+        orb.setExperience(Math.max(0, scale(orb.getExperience(), multiplier)));
+    }
+
+    /** 도전과제 보상 경험치 (구슬 없이 바로 들어옴): 보상에 배율만큼 더하거나 뺌 */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onAdvancement(org.bukkit.event.player.PlayerAdvancementDoneEvent event) {
+        double multiplier = xpMultiplier();
+        if (multiplier == 1.0) return;
+        int reward = rewardExperience(event.getAdvancement());
+        if (reward <= 0) return;
+        int extra = scale(reward, multiplier) - reward;
+        if (extra == 0) return;
+        org.bukkit.entity.Player player = event.getPlayer();
+        player.getScheduler().run(plugin, task -> {
+            if (player.isOnline()) player.giveExp(extra); // 보상이 들어간 뒤에
+        }, null);
+    }
+
+    /** 도전과제의 보상 경험치 (API 에 없어서 서버 내부 값을 읽음, 실패하면 0) */
+    private int rewardExperience(org.bukkit.advancement.Advancement advancement) {
+        try {
+            Object holder = advancement.getClass().getMethod("getHandle").invoke(advancement);
+            Object value = holder.getClass().getMethod("value").invoke(holder);
+            Object rewards = value.getClass().getMethod("rewards").invoke(value);
+            return ((Number) rewards.getClass().getMethod("experience").invoke(rewards)).intValue();
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            if (!rewardWarned) {
+                rewardWarned = true;
+                plugin.getLogger().warning("도전과제 보상 경험치를 읽지 못해 도전과제 경험치에는 배율이 적용되지 않습니다: " + e);
+            }
+            return 0;
+        }
+    }
+
+    private boolean rewardWarned;
 
     // ───────────────────────── 상태 ─────────────────────────
 
