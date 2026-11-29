@@ -226,6 +226,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
                 && config.getInt(p + "20.NETHER_WART") == 192 && config.getInt(p + "20.GOLDEN_CARROT") == 640
                 && config.getInt(p + "22.DIAMOND_BLOCK") == 192 && config.getInt(p + "22.SPONGE") == 16
                 && config.isSet(p + "10.IRON_INGOT");
+        boolean moved = false;
         // 이전 탐험형 재료표 (원목이 10 → 11 에 있던 것): 원목을 14 → 15 로 옮기고 10 → 11 은 포플러 원목 + 야영지 지도
         if (!old && config.getInt(p + "10.#border_logs") > 0 && config.getInt(p + "10.ABANDONED_CAMP_MAP") == 1
                 && config.getInt(p + "14.BREEZE_ROD") == 8 && !config.isSet(p + "14.#border_logs")) {
@@ -233,7 +234,22 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             config.set(p + "10.POPLAR_LOG", 32);
             config.set(p + "14.#border_logs", 1);
             getLogger().info("체력 강화: \"월드보더 내에서 얻을 수 있는 모든 원목\"을 10 → 11 에서 14 → 15 로 옮겼습니다");
-            return true;
+            moved = true;
+        }
+        // 보더 안에 없을 수 있는 재료를 조건부로 (이전 탐험형 재료표 그대로일 때만)
+        boolean changed = moved;
+        String[][] conditional = {{"10", "POPLAR_LOG", "32", "poplar_log"}, {"11", "SULFUR", "16", "sulfur"},
+                {"11", "SULFUR_CUBE_BUCKET", "1", "sulfur"}, {"14", "RESIN_CLUMP", "16", "pale_oak_log"}};
+        if (!old && config.getInt(p + "14.BREEZE_ROD") == 8 && config.getInt(p + "14.#border_logs") > 0) {
+            for (String[] c : conditional) {
+                String plain = p + c[0] + "." + c[1];
+                if (config.getInt(plain) != Integer.parseInt(c[2])) continue;
+                config.set(plain, null);
+                config.set(p + c[0] + "." + c[1] + "?" + c[3], Integer.parseInt(c[2]));
+                changed = true;
+            }
+            if (changed) getLogger().info("체력 강화: 포플러 원목·유황·수지 덩어리를 \"월드보더 안에 있을 때만\" 요구하도록 바꿨습니다");
+            return changed;
         }
         if (!old) return false;
         config.set("health-upgrade.steps", null); // 아래에서 새 기본 재료표가 통째로 들어감

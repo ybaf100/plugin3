@@ -36,7 +36,18 @@ public final class BorderLogFeature implements Listener {
             Material.JUNGLE_LOG, Material.ACACIA_LOG, Material.DARK_OAK_LOG, Material.MANGROVE_LOG, Material.CHERRY_LOG,
             Material.PALE_OAK_LOG, Material.POPLAR_LOG);
 
-    private static final int SCAN_VERSION = 1;
+    /** 원목 외에 기록하는 블록 (조건부 재료용: 유황 = 유황 동굴) */
+    public static final List<Material> OTHER_BLOCKS = List.of(Material.SULFUR);
+    /** 원목 + 그 밖의 기록 대상 */
+    private static final List<Material> TRACKED;
+
+    static {
+        List<Material> all = new ArrayList<>(LOGS);
+        all.addAll(OTHER_BLOCKS);
+        TRACKED = List.copyOf(all);
+    }
+
+    private static final int SCAN_VERSION = 2; // 기록 대상이 늘면 올림 (이미 검사한 청크도 다시 검사)
     /** 지금까지 발견된 원목 (강화 재료에서 읽음) */
     private static final Set<Material> found = ConcurrentHashMap.newKeySet();
 
@@ -49,6 +60,11 @@ public final class BorderLogFeature implements Listener {
         if (list.isEmpty()) return list;
         list.addAll(NETHER_STEMS);
         return list;
+    }
+
+    /** 월드보더 안에서 이 블록이 발견됐는지 (조건부 재료) */
+    public static boolean hasBlock(Material block) {
+        return found.contains(block);
     }
 
     /** 발견된 원목 종류 (LOGS 순서) */
@@ -83,7 +99,7 @@ public final class BorderLogFeature implements Listener {
         this.maxX = cx + size / 2;
         this.minZ = cz - size / 2;
         this.maxZ = cz + size / 2;
-        for (Material log : LOGS) {
+        for (Material log : TRACKED) {
             List<BlockData> list = new ArrayList<>();
             BlockData data = log.createBlockData();
             if (data instanceof Orientable orientable) {
@@ -123,13 +139,13 @@ public final class BorderLogFeature implements Listener {
         var pdc = chunk.getPersistentDataContainer();
         Integer version = pdc.get(scanKey, PersistentDataType.INTEGER);
         if (version != null && version >= SCAN_VERSION) return;
-        for (Material log : LOGS) {
+        for (Material log : TRACKED) {
             if (found.contains(log)) continue;
             for (BlockData state : states.get(log)) {
                 if (chunk.contains(state)) {
                     found.add(log);
                     firstSeen.put(log, chunk.getWorld().getName() + " " + (chunk.getX() * 16 + 8) + ", " + (chunk.getZ() * 16 + 8));
-                    plugin.getLogger().info("월드보더 안에서 새 원목 발견: " + log.name() + " (청크 " + chunk.getX() + ", " + chunk.getZ() + ")");
+                    plugin.getLogger().info("월드보더 안에서 새로 발견: " + log.name() + " (청크 " + chunk.getX() + ", " + chunk.getZ() + ")");
                     break;
                 }
             }
@@ -205,6 +221,10 @@ public final class BorderLogFeature implements Listener {
             lines.add("  " + (found.contains(log) ? "✔ " : "✘ ") + log.name()
                     + (firstSeen.containsKey(log) ? "  (처음 발견: " + firstSeen.get(log) + ")" : ""));
         }
+        for (Material block : OTHER_BLOCKS) {
+            lines.add("  " + (found.contains(block) ? "✔ " : "✘ ") + block.name() + " (조건부 재료용)"
+                    + (firstSeen.containsKey(block) ? "  (처음 발견: " + firstSeen.get(block) + ")" : ""));
+        }
         if (scanned < total) {
             lines.add("  ※ 아직 검사하지 않은 청크가 있습니다. Chunky 로 미리 생성하면 새로 생성되는 청크는 바로 검사되고,");
             lines.add("    이미 생성돼 있던 청크는 \"gss logs scan\" 으로 검사하세요.");
@@ -220,7 +240,7 @@ public final class BorderLogFeature implements Listener {
         if (section == null) return;
         for (String key : section.getKeys(false)) {
             Material material = Material.matchMaterial(key);
-            if (material == null || !LOGS.contains(material)) continue;
+            if (material == null || !TRACKED.contains(material)) continue;
             found.add(material);
             firstSeen.put(material, section.getString(key, ""));
         }
@@ -229,7 +249,7 @@ public final class BorderLogFeature implements Listener {
     public void save() {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("scanned-chunks", scanned);
-        for (Material log : found()) yaml.set("found." + log.name(), firstSeen.getOrDefault(log, ""));
+        for (Material block : TRACKED) if (found.contains(block)) yaml.set("found." + block.name(), firstSeen.getOrDefault(block, ""));
         try {
             yaml.save(file);
             dirty = false;

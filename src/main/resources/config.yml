@@ -199,6 +199,7 @@ upgrade-ready-bar:
 #    #border_logs = 월드보더 내에서 얻을 수 있는 모든 원목: 월드보더 안에서 발견된 원목 종류 + 네더 자루 2종, 종류마다 이 개수
 #    #distinct_sherds = 서로 다른 도자기 조각 N종 (종류마다 1개)
 #    아이템@마법 = 그 마법이 부여된 아이템 (예: "ENCHANTED_BOOK@channeling" = 뇌우 마법이 부여된 책)
+#    아이템?블록 = 월드보더 안에서 그 블록이 발견됐을 때만 요구 (예: "RESIN_CLUMP?pale_oak_log", 블록은 원목 10종과 SULFUR)
 #  - 한 단계 재료는 최대 18종류
 #  - 이름을 바꾼/마법이 부여된 아이템도 인정. 셜커 상자 안의 아이템은 해당 없음
 # ─────────────────────────────────────────────
@@ -210,11 +211,11 @@ health-upgrade:
   steps:
     "8":  { APPLE: 16 }                                                       # 기본 생존
     "9":  { STONE: 64 }                                                       # 기본 채굴 (구운 돌)
-    "10": { POPLAR_LOG: 32, ABANDONED_CAMP_MAP: 1 }                           # 신규 바이옴 탐험 (포플러 원목, 버려진 야영지 지도)
-    "11": { AMETHYST_SHARD: 16, SULFUR: 16, SULFUR_CUBE_BUCKET: 1 }           # 동굴 탐험
+    "10": { "POPLAR_LOG?poplar_log": 32, ABANDONED_CAMP_MAP: 1 }              # 신규 바이옴 탐험 (포플러 원목은 보더 안에 포플러가 있을 때만)
+    "11": { AMETHYST_SHARD: 16, "SULFUR?sulfur": 16, "SULFUR_CUBE_BUCKET?sulfur": 1 }   # 동굴 탐험 (유황은 보더 안에 유황 동굴이 있을 때만)
     "12": { DIAMOND: 8, "#distinct_sherds": 3 }                               # 채굴, 고고학 (서로 다른 도자기 조각 3종)
     "13": { BLAZE_ROD: 8, GHAST_TEAR: 4, MAGMA_CREAM: 8 }                     # 네더 요새, 네더 탐험
-    "14": { BREEZE_ROD: 8, TRIAL_KEY: 2, RESIN_CLUMP: 16, "#border_logs": 1 } # 시련의 회당, 창백한 정원 + 월드보더 내에서 얻을 수 있는 모든 원목 1개씩 (네더 자루 포함)
+    "14": { BREEZE_ROD: 8, TRIAL_KEY: 2, "RESIN_CLUMP?pale_oak_log": 16, "#border_logs": 1 }   # 시련의 회당, 창백한 정원(있을 때만 수지 덩어리) + 월드보더 내에서 얻을 수 있는 모든 원목 1개씩 (네더 자루 포함)
     "15": { ENDER_EYE: 16, ECHO_SHARD: 4, SCULK_CATALYST: 1 }                 # 요새, 고대 도시
     "16": { HEART_OF_THE_SEA: 1, SPONGE: 4, NAUTILUS_SHELL: 4 }               # 묻힌 보물, 해저 유적, 낚시
     "17": { NETHERITE_INGOT: 1, NETHERITE_UPGRADE_SMITHING_TEMPLATE: 1, PIGLIN_HEAD: 1 }   # 보루 잔해, 충전된 크리퍼

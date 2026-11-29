@@ -18,10 +18,11 @@ import org.bukkit.inventory.meta.EnchantmentStorageMeta;
  *   #border_logs      = 월드보더(가장 큰 단계) 안에서 발견된 원목 종류마다 이 개수 (UpgradeTrack 에서 원목별 재료로 펼침)
  *   #distinct_sherds  = 서로 다른 도자기 조각 N종 (종류마다 1개, 같은 종류는 한 번만)
  *   아이템@마법        = 그 마법이 부여된 아이템 (예: ENCHANTED_BOOK@channeling = 뇌우 마법이 부여된 책)
+ *   아이템?블록        = 월드보더 안에서 그 블록이 발견됐을 때만 요구 (예: RESIN_CLUMP?pale_oak_log = 창백한 정원이 있을 때만 수지 덩어리)
  * 이름이 바뀌었거나 마법이 부여된 아이템도 종류만 맞으면 인정.
  */
 public record Requirement(String key, Material icon, int amount, Component name, boolean distinct, Enchantment enchantment,
-                          String group) {
+                          String group, Material condition) {
 
     public static final String BORDER_LOGS = "#border_logs";
     public static final String DISTINCT_SHERDS = "#distinct_sherds";
@@ -34,11 +35,19 @@ public record Requirement(String key, Material icon, int amount, Component name,
     public static final String BORDER_LOGS_NAME = "월드보더 내에서 얻을 수 있는 모든 원목";
 
     public Requirement(String key, Material icon, int amount, Component name) {
-        this(key, icon, amount, name, false, null, null);
+        this(key, icon, amount, name, false, null, null, null);
     }
 
     public Requirement(String key, Material icon, int amount, Component name, boolean distinct, Enchantment enchantment) {
-        this(key, icon, amount, name, distinct, enchantment, null);
+        this(key, icon, amount, name, distinct, enchantment, null, null);
+    }
+
+    public Requirement(String key, Material icon, int amount, Component name, boolean distinct, Enchantment enchantment, String group) {
+        this(key, icon, amount, name, distinct, enchantment, group, null);
+    }
+
+    private Requirement withCondition(Material block) {
+        return new Requirement(key, icon, amount, name, distinct, enchantment, group, block);
     }
 
     /** 묶음 재료(#border_logs)를 펼친 재료 하나 (예: 참나무 원목, 묶음 = 월드보더 내에서 얻을 수 있는 모든 원목) */
@@ -48,6 +57,12 @@ public record Requirement(String key, Material icon, int amount, Component name,
 
     public static Requirement parse(String rawKey, int amount) {
         String key = rawKey.trim();
+        int question = key.indexOf('?');
+        if (question > 0) {
+            Material block = Material.matchMaterial(key.substring(question + 1).trim().toUpperCase(Locale.ROOT));
+            if (block == null || !block.isBlock()) throw new IllegalArgumentException("알 수 없는 블록 (조건): " + rawKey);
+            return parse(key.substring(0, question), amount).withCondition(block);
+        }
         if (key.equalsIgnoreCase("#concrete")) {
             return new Requirement("#concrete", Material.WHITE_CONCRETE, amount, Component.text("콘크리트 (아무 색)"));
         }
