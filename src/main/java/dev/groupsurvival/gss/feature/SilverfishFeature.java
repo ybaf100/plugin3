@@ -214,8 +214,68 @@ public final class SilverfishFeature implements Listener {
         for (ItemStack result : event.getResults()) {
             if (result != null && result.getItemMeta() instanceof PotionMeta meta && meta.getBasePotionType() == PotionType.INFESTED) {
                 event.setCancelled(true);
+                // 재료(돌)를 그대로 두면 양조가 계속 다시 시작돼 연료가 닳으므로 밖으로 빼냄
+                org.bukkit.inventory.BrewerInventory inv = event.getContents();
+                ItemStack ingredient = inv.getIngredient() == null ? null : inv.getIngredient().clone();
+                inv.setIngredient(null);
+                if (ingredient != null && !ingredient.getType().isAir()) {
+                    event.getBlock().getWorld().dropItemNaturally(event.getBlock().getLocation().add(0.5, 1, 0.5), ingredient);
+                }
                 return;
             }
+        }
+    }
+
+    // ── 양조기에 돌(벌레먹음 물약 재료) 넣기 금지 ──
+
+    private static final int BREWING_INGREDIENT_SLOT = 3;
+
+    private static boolean isStone(ItemStack stack) {
+        return stack != null && stack.getType() == Material.STONE;
+    }
+
+    private void denyStone(org.bukkit.entity.HumanEntity who) {
+        if (who instanceof org.bukkit.entity.Player player) {
+            dev.groupsurvival.gss.util.ActionBars.send(player, net.kyori.adventure.text.Component.text(
+                    "돌은 양조기에 넣을 수 없습니다 (벌레먹음 물약 없음)", net.kyori.adventure.text.format.NamedTextColor.RED));
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onBrewerClick(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (!(event.getView().getTopInventory() instanceof org.bukkit.inventory.BrewerInventory)) return;
+        boolean top = event.getClickedInventory() == event.getView().getTopInventory();
+        boolean deny = false;
+        if (top && event.getSlot() == BREWING_INGREDIENT_SLOT) {
+            ItemStack incoming = switch (event.getClick()) {
+                case NUMBER_KEY -> event.getHotbarButton() >= 0 ? event.getWhoClicked().getInventory().getItem(event.getHotbarButton()) : null;
+                case SWAP_OFFHAND -> event.getWhoClicked().getInventory().getItemInOffHand();
+                default -> event.getCursor();
+            };
+            deny = isStone(incoming);
+        } else if (!top && event.isShiftClick()) {
+            deny = isStone(event.getCurrentItem()); // 쉬프트+클릭으로 재료 칸에 들어가는 것
+        }
+        if (deny) {
+            event.setCancelled(true);
+            denyStone(event.getWhoClicked());
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onBrewerDrag(org.bukkit.event.inventory.InventoryDragEvent event) {
+        if (!(event.getView().getTopInventory() instanceof org.bukkit.inventory.BrewerInventory)) return;
+        if (event.getRawSlots().contains(BREWING_INGREDIENT_SLOT) && isStone(event.getOldCursor())) {
+            event.setCancelled(true);
+            denyStone(event.getWhoClicked());
+        }
+    }
+
+    /** 깔때기로 양조기에 돌을 넣는 것 */
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onBrewerHopper(org.bukkit.event.inventory.InventoryMoveItemEvent event) {
+        if (event.getDestination() instanceof org.bukkit.inventory.BrewerInventory && isStone(event.getItem())) {
+            event.setCancelled(true);
         }
     }
 
