@@ -281,6 +281,22 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             changed = true;
         }
         if (changed) getLogger().info("월드보더 단계·MOTD 를 일차 일정(1일차·2일차·3일차) 방식으로 바꿨습니다");
+        // 예전 기본값 (1일차 경험치 2배) → 1배 (기본값은 배율 변화 없음)
+        java.util.List<java.util.Map<?, ?>> days = config.getMapList("schedule.days");
+        if (days.size() == 3 && days.get(0).get("xp-multiplier") instanceof Number first && first.doubleValue() == 2.0
+                && days.get(2).get("xp-multiplier") instanceof Number third && third.doubleValue() == 1.0
+                && Boolean.TRUE.equals(days.get(2).get("elytra"))) {
+            java.util.List<java.util.Map<String, Object>> updated = new java.util.ArrayList<>();
+            for (java.util.Map<?, ?> day : days) {
+                java.util.Map<String, Object> copy = new java.util.LinkedHashMap<>();
+                day.forEach((k, v) -> copy.put(String.valueOf(k), v));
+                updated.add(copy);
+            }
+            updated.get(0).put("xp-multiplier", 1.0);
+            config.set("schedule.days", updated);
+            getLogger().info("일차 일정: 1일차 경험치 배율을 예전 기본값 2배에서 1배로 바꿨습니다 (기본값은 배율 변화 없음)");
+            changed = true;
+        }
         return changed;
     }
 }

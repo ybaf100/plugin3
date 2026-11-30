@@ -48,11 +48,11 @@ schedule:
   day-length-hours: 24
   days:
     - day: 1                # 서버 시작
-      xp-multiplier: 2.0    # 시작 배율
+      xp-multiplier: 1.0    # 시작 배율 (기본: 변화 없음)
     - day: 2                # 월드보더 2단계
     - day: 3                # 월드보더 3단계, 겉날개 해금, 경험치 배율 조정
       elytra: true
-      xp-multiplier: 1.0
+      xp-multiplier: 1.0    # 배율 조정 (기본: 변화 없음)
 
 world-border:
   # 오버월드 월드보더 단계 (네더/엔드는 제한 없음)
