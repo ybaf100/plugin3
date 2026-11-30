@@ -56,6 +56,7 @@ public final class GssCommand implements CommandExecutor {
             case "saturation" -> upgrade(sender, args, upgrades.saturationTrack());
             case "maintenance" -> maintenance(sender, args);
             case "state" -> state.status().forEach(sender::sendMessage);
+            case "exhausted" -> exhausted(sender, args);
             case "logs" -> {
                 if (borderLogs == null) sender.sendMessage("[GSS] 원목 기록 기능이 꺼져 있습니다.");
                 else if (args.length >= 2 && args[1].equalsIgnoreCase("scan")) borderLogs.scanExisting(sender::sendMessage);
@@ -73,10 +74,41 @@ public final class GssCommand implements CommandExecutor {
                 sender.sendMessage("        gss border  (월드보더 단계 확인)");
                 sender.sendMessage("        gss maintenance <on [이유]|off>  (점검 모드)");
                 sender.sendMessage("        gss state  (서버 상태 확인)");
+                sender.sendMessage("        gss exhausted <add|remove|list> [재료]  (맵에서 다 떨어진 강화 재료 → 대체 재료)");
                 sender.sendMessage("        gss logs [scan]  (월드보더 안에서 발견된 원목 종류 / 이미 생성된 청크 검사)");
             }
         }
         return true;
+    }
+
+    private void exhausted(CommandSender sender, String[] args) {
+        String sub = args.length >= 2 ? args[1].toLowerCase() : "list";
+        java.util.Set<String> known = new java.util.TreeSet<>();
+        for (UpgradeTrack track : java.util.List.of(upgrades.healthTrack(), upgrades.hasteTrack(), upgrades.saturationTrack())) {
+            known.addAll(track.alternativeKeys());
+        }
+        switch (sub) {
+            case "add", "remove" -> {
+                if (args.length < 3) {
+                    sender.sendMessage("사용법: gss exhausted " + sub + " <재료>  (대체 재료가 정해진 재료: " + String.join(", ", known) + ")");
+                    return;
+                }
+                String key = dev.groupsurvival.gss.upgrade.Exhaustion.normalize(args[2]);
+                if (sub.equals("add") && !known.contains(key)) {
+                    sender.sendMessage("[GSS] " + key + " 는 대체 재료가 정해져 있지 않습니다. 대체 재료가 있는 재료: " + String.join(", ", known));
+                    return;
+                }
+                boolean changed = sub.equals("add") ? dev.groupsurvival.gss.upgrade.Exhaustion.add(key) : dev.groupsurvival.gss.upgrade.Exhaustion.remove(key);
+                sender.sendMessage("[GSS] " + key + (sub.equals("add") ? (changed ? " 소진 처리 → 이제 대체 재료가 필요합니다" : " 는 이미 소진 처리됨")
+                        : (changed ? " 소진 해제 → 원래 재료로 돌아갑니다" : " 는 소진 처리되어 있지 않음")));
+                if (changed) sender.sendMessage("  (그 재료를 이미 넣어 둔 플레이어의 넣은 양은 대체 재료로 옮겨지지 않습니다)");
+            }
+            default -> {
+                java.util.List<String> list = dev.groupsurvival.gss.upgrade.Exhaustion.list();
+                sender.sendMessage("[GSS] 소진 처리된 재료: " + (list.isEmpty() ? "없음" : String.join(", ", list)));
+                sender.sendMessage("  대체 재료가 정해진 재료: " + String.join(", ", known));
+            }
+        }
     }
 
     private void maintenance(CommandSender sender, String[] args) {

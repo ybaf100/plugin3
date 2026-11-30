@@ -23,6 +23,8 @@ public final class UpgradeTrack {
     private final Map<Integer, List<Requirement>> steps;
     private final IntFunction<String> label;
     private final Map<Integer, AdvancementRequirement> advancements;
+    /** 소진됐을 때 대체 재료: 원래 재료 키 → 대체 재료들 */
+    private Map<String, List<Requirement>> alternatives = Map.of();
 
     private UpgradeTrack(String id, String name, int start, Map<Integer, List<Requirement>> steps,
                          Map<Integer, AdvancementRequirement> advancements, IntFunction<String> label) {
@@ -119,8 +121,53 @@ public final class UpgradeTrack {
         return max;
     }
 
+    /** 대체 재료 불러오기 (config 의 <강화>.alternatives) */
+    public void loadAlternatives(ConfigurationSection section, Logger logger) {
+        if (section == null) return;
+        Map<String, List<Requirement>> map = new java.util.HashMap<>();
+        for (String original : section.getKeys(false)) {
+            ConfigurationSection items = section.getConfigurationSection(original);
+            if (items == null) continue;
+            List<Requirement> list = new ArrayList<>();
+            for (String itemKey : items.getKeys(false)) {
+                int amount = items.getInt(itemKey, 0);
+                if (amount <= 0) continue;
+                try {
+                    list.add(Requirement.parse(itemKey, amount));
+                } catch (IllegalArgumentException e) {
+                    logger.warning("[" + name + " 강화] 대체 재료 (" + original + "): " + e.getMessage());
+                }
+            }
+            if (!list.isEmpty()) map.put(Exhaustion.normalize(original), List.copyOf(list));
+        }
+        this.alternatives = map;
+    }
+
+    /** 이 강화에 대체 재료가 정해진 재료 키들 */
+    public java.util.Set<String> alternativeKeys() {
+        return alternatives.keySet();
+    }
+
     public List<Requirement> requirements(int level) {
         List<Requirement> list = steps.getOrDefault(level, List.of());
+        // 맵에서 소진된 재료 → 대체 재료 (같은 재료가 이미 있으면 개수를 합침)
+        if (!alternatives.isEmpty() && list.stream().anyMatch(r -> alternatives.containsKey(Exhaustion.normalize(r.key()))
+                && Exhaustion.isExhausted(r.key()))) {
+            java.util.LinkedHashMap<String, Requirement> merged = new java.util.LinkedHashMap<>();
+            for (Requirement r : list) {
+                // 조건(예: 유황 동굴이 있을 때만)을 먼저 따지고 나서 대체 (조건이 다른 재료끼리 합쳐지지 않게)
+                if (!r.conditionMet(dev.groupsurvival.gss.feature.BorderLogFeature::hasBlock)) continue;
+                List<Requirement> alt = alternatives.get(Exhaustion.normalize(r.key()));
+                if (alt != null && Exhaustion.isExhausted(r.key())) {
+                    for (Requirement a : alt) {
+                        merged.merge(a.key(), a, (x, y) -> x.withAmount(x.amount() + y.amount()));
+                    }
+                } else {
+                    merged.merge(r.key(), r, (x, y) -> x.withAmount(x.amount() + y.amount()));
+                }
+            }
+            list = List.copyOf(merged.values());
+        }
         // "아이템?블록": 월드보더 안에서 그 블록이 발견되지 않았으면 빼기 (예: 창백한 정원이 없으면 수지 덩어리 없음)
         if (list.stream().anyMatch(Requirement::conditional)) {
             list = list.stream().filter(r -> r.conditionMet(dev.groupsurvival.gss.feature.BorderLogFeature::hasBlock)).toList();

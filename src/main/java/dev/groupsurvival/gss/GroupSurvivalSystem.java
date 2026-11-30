@@ -218,7 +218,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         for (int i = 0; i < parts.length - 1; i++) {
             if (i > 0) path.append('.');
             path.append(parts[i]);
-            if (parts[i].equals("steps") || parts[i].equals("advancements")) return path.toString();
+            if (parts[i].equals("steps") || parts[i].equals("advancements") || parts[i].equals("alternatives")) return path.toString();
         }
         return null;
     }

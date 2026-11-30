@@ -53,6 +53,17 @@ public record Requirement(String key, Material icon, int amount, Component name,
         return new Requirement(key, icon, amount, name, distinct, enchantment, group, List.copyOf(requires), List.copyOf(excludes));
     }
 
+    /** 개수만 바꾼 복사본 (대체 재료를 합칠 때) */
+    public Requirement withAmount(int newAmount) {
+        return new Requirement(key, icon, newAmount, name, distinct, enchantment, group, requires, excludes);
+    }
+
+    /** 원래 재료의 조건(예: 유황 동굴이 있을 때만)을 대체 재료에도 그대로 */
+    public Requirement inheritConditions(Requirement original) {
+        if (!original.conditional()) return this;
+        return new Requirement(key, icon, amount, name, distinct, enchantment, group, original.requires(), original.excludes());
+    }
+
     /** 조건이 붙은 재료인지 */
     public boolean conditional() {
         return !requires.isEmpty() || !excludes.isEmpty();

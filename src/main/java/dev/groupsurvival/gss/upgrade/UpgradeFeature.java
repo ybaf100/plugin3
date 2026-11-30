@@ -102,6 +102,10 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
                 config.getConfigurationSection("saturation-upgrade.steps"),
                 config.getConfigurationSection("saturation-upgrade.advancements"),
                 level -> level <= 0 ? "해금하지 않음" : "해금", plugin.getLogger());
+        Exhaustion.load(plugin);
+        health.loadAlternatives(config.getConfigurationSection("health-upgrade.alternatives"), plugin.getLogger());
+        haste.loadAlternatives(config.getConfigurationSection("haste-upgrade.alternatives"), plugin.getLogger());
+        saturation.loadAlternatives(config.getConfigurationSection("saturation-upgrade.alternatives"), plugin.getLogger());
         tracks.put(HEALTH, health);
         tracks.put(HASTE, haste);
         tracks.put(SATURATION, saturation);

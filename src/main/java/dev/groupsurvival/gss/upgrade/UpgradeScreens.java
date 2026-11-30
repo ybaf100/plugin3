@@ -462,7 +462,7 @@ final class UpgradeScreens {
 
         // 묶음 재료(월드보더 내에서 얻을 수 있는 모든 원목)가 있으면 아랫줄 오른쪽에 종류 목록
         List<Requirement> grouped = new ArrayList<>();
-        for (Requirement r : reqs) if (r.group() != null) grouped.add(r);
+        for (Requirement r : reqs) if (Requirement.BORDER_LOGS_NAME.equals(r.group())) grouped.add(r);
         if (!grouped.isEmpty()) {
             List<Component> lore = new ArrayList<>();
             lore.add(Component.empty());
