@@ -316,7 +316,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 
 | 항목 | 동작 |
 |---|---|
-| 채팅 | **반경 32블록 안**에 있는 플레이어에게만 `[지역] <이름> 내용`으로 보임. 서명 없는 메시지라 Mojang 채팅 신고 대상이 아님 |
+| 채팅 | **말한 사람의 청크에서 청크 거리(가로 + 세로) 3 이하**인 마름모 범위(25청크)에 있는 플레이어에게만 `[지역] <이름> 내용`으로 보임. 서명 없는 메시지라 Mojang 채팅 신고 대상이 아님 |
 | 명령어 | 일반 플레이어는 `/강화`, `/체력강화`, `/성급함강화`, `/포화강화`, `/nv`, `/hs` (와 별칭)만 가능. `/msg`, `/tell`, `/me` 등 전부 차단 |
 | 표지판 | 오버월드의 0,0 청크와 주변 8청크(블록 X·Z −16~31)에서만 글을 쓸 수 있음 |
 | 책 · 모루 이름 변경 · 이름표 | 허용 (설정으로 막을 수 있음) |
@@ -466,7 +466,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `communication.block-books` | `false` | 책과 깃펜 작성 금지 |
 | `communication.block-anvil-rename` | `false` | 모루 이름 변경 금지 |
 | `communication.block-name-tags` | `false` | 이름표 사용 금지 |
-| `communication.local-chat.radius` | `32` | 채팅이 보이는 반경 (블록) |
+| `communication.local-chat.chunk-range` | `3` | 채팅이 들리는 범위: 말한 사람의 청크에서 청크 거리(가로 + 세로)가 이 값 이하인 마름모 |
 | `communication.local-chat.prefix` | `"[지역] "` | 채팅 말머리 (& 색 코드) |
 | `communication.signs.zone-radius-chunks` | `1` | 표지판 허용 구역 반경 (1 = 3×3 청크) |
 | `communication.signs.replacement-overworld` | 4줄 | 오버월드 금지 구역 안내 문구 |

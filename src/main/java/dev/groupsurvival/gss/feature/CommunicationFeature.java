@@ -46,7 +46,8 @@ public final class CommunicationFeature implements Listener {
     private final boolean blockNameTags;
     private final Set<String> allowedCommands = new HashSet<>();
     private static final List<String> PLAYER_COMMANDS = List.of("인증", "nv", "성급함", "강화", "체력강화", "성급함강화", "포화강화");
-    private final double chatRadiusSq;
+    /** 지역 채팅 범위: 말한 사람의 청크에서 청크 거리(가로 + 세로)가 이 값 이하인 마름모 */
+    private final int chatChunkRange;
     private final Component chatPrefix;
     private final int signRadius;
     private final List<Component> overworldSign;
@@ -68,8 +69,7 @@ public final class CommunicationFeature implements Listener {
             allowedCommands.add(name.toLowerCase(Locale.ROOT));
             for (String alias : command.getAliases()) allowedCommands.add(alias.toLowerCase(Locale.ROOT));
         }
-        double radius = Math.max(1, config.getDouble("communication.local-chat.radius", 32));
-        this.chatRadiusSq = radius * radius;
+        this.chatChunkRange = Math.max(0, config.getInt("communication.local-chat.chunk-range", 3));
         this.chatPrefix = LegacyComponentSerializer.legacyAmpersand()
                 .deserialize(config.getString("communication.local-chat.prefix", "[지역] "));
         this.signRadius = Math.max(0, config.getInt("communication.signs.zone-radius-chunks", 1));
@@ -99,7 +99,10 @@ public final class CommunicationFeature implements Listener {
             Location origin = sender.getLocation();
             World world = origin.getWorld();
             for (Player viewer : plugin.getServer().getOnlinePlayers()) {
-                if (viewer.getWorld() == world && viewer.getLocation().distanceSquared(origin) <= chatRadiusSq) {
+                if (viewer.getWorld() != world) continue;
+                int dx = Math.abs((viewer.getLocation().getBlockX() >> 4) - (origin.getBlockX() >> 4));
+                int dz = Math.abs((viewer.getLocation().getBlockZ() >> 4) - (origin.getBlockZ() >> 4));
+                if (dx + dz <= chatChunkRange) { // 청크 기준 마름모 범위
                     viewer.sendMessage(line);
                 }
             }

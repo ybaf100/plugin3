@@ -125,8 +125,16 @@ communication:
   # 이름표 사용 금지
   block-name-tags: false
   local-chat:
-    # 채팅은 반경 안에 있는 플레이어에게만 보임
-    radius: 32
+    # 채팅은 말한 사람의 청크에서 청크 거리(가로 칸 수 + 세로 칸 수)가 chunk-range 이하인 청크에 있는 플레이어에게만 보임
+    # 3 = 아래 마름모 (P = 말한 사람의 청크, O = 들리는 청크)
+    #       O
+    #      OOO
+    #     OOOOO
+    #    OOOPOOO
+    #     OOOOO
+    #      OOO
+    #       O
+    chunk-range: 3
     # 채팅 앞에 붙는 말머리 (& 색 코드 사용 가능)
     prefix: "[지역] "
   signs:
