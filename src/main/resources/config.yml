@@ -327,6 +327,11 @@ saturation-upgrade:
       - minecraft:husbandry/balanced_diet   # 균형 잡힌 식단 (모든 음식 먹기)
 
 
+vault:
+  # 시련의 회당 금고(일반·불길한)를 연 뒤 이 시간(분)이 지나면 같은 금고를 다시 열 수 있음 (바닐라는 한 번만)
+  enabled: true
+  cooldown-minutes: 60
+
 exhaustion:
   # 맵에서 다 떨어진 강화 재료 (콘솔 gss exhausted add|remove|list 로 바뀜). 각 강화의 alternatives 대체 재료로 바뀜
   # 자동 감지는 다음 업데이트 예정

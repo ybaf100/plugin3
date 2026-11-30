@@ -94,6 +94,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs));
 
         register(new DragonFeature(this));
+        if (getConfig().getBoolean("vault.enabled", true)) register(new dev.groupsurvival.gss.feature.VaultCooldownFeature(this));
         if (getConfig().getBoolean("silverfish.remove", true)) {
             SilverfishFeature silverfish = new SilverfishFeature(this);
             register(silverfish);
