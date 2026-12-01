@@ -82,6 +82,8 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `gss exhausted <add\|remove\|list> [재료]` | 맵에서 다 떨어진 강화 재료를 소진 처리 → 대체 재료로 바뀜 |
 | `gss logs` | 월드보더 안에서 발견된 원목 종류, 검사한 청크 수 |
 | `gss logs scan` | 이미 생성된 청크를 불러와 원목 검사 (Chunky 로 미리 생성해 둔 뒤 한 번) |
+| `gss discord` | 디스코드 봇 연결 상태, 채널, 등록된 계정 수 |
+| `gss discord unlink <닉네임\|디스코드ID>` | 디스코드 등록 해제 + 화이트리스트에서 빼기 |
 
 - 게임 안에서는 OP라도 실행할 수 없고 콘솔(RCON 포함)에서만 됩니다.
 - 강화 단계를 바꾸면 그 단계에 넣어 둔 재료는 초기화됩니다. 접속 중인 플레이어만 바꿀 수 있습니다.
@@ -415,6 +417,22 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 - 형식(한 줄씩): 일반 줄 = 채팅, `[title] …` = 화면 제목, `[subtitle] …` = 부제목, `#`으로 시작 = 메모. `&` 색 코드, `%day_text%`(예: `2일차`, 오픈 전이면 `오픈 전`), `%day%` 사용 가능.
 - 인증 전인 처음 접속자에게는 인증 안내를 덮지 않도록 제목은 띄우지 않고 채팅만 보냅니다.
 - 저장소의 `접속공지.txt`가 지금 규칙에 맞춘 공지입니다. 이 내용을 Gist 에 올리면 됩니다.
+
+### 디스코드 화이트리스트 봇
+- 플러그인이 직접 디스코드 봇을 돌립니다. 정해진 채널에 마인크래프트 닉네임만 쓰면 화이트리스트에 등록되고, 봇이 `@멘션`으로 결과를 답장합니다 (답장에는 닉네임을 적지 않음).
+- 디스코드 계정 하나당 닉네임 하나입니다. 같은 사람이 다른 닉네임을 쓰면 이전 닉네임은 화이트리스트에서 빠지고 새 닉네임으로 바뀝니다. 다른 사람이 이미 등록한 닉네임은 거절됩니다.
+- 닉네임 형식(영문·숫자·밑줄 3~16자)이 아니면 안내만 하고, 정품 서버(online-mode)에서는 모장에 없는 닉네임도 거절합니다.
+- 쓴 메시지와 봇 답장은 기본으로 지우지 않습니다 (`discord.delete-messages`, `discord.reply-delete-seconds`).
+- `discord.required-role-id`를 넣으면 그 역할이 있는 사람만 등록할 수 있습니다.
+- 등록 기록은 `discord-links.yml`, 로그는 `시스템/디스코드.log`에 남습니다. 콘솔 `gss discord`로 상태 확인, `gss discord unlink <닉네임|ID>`로 해제.
+- **설정 순서**
+  1. [디스코드 개발자 포털](https://discord.com/developers/applications)에서 앱 만들기 → Bot → Reset Token 으로 토큰 복사
+  2. 같은 화면 Privileged Gateway Intents 에서 **MESSAGE CONTENT INTENT** 켜기 (안 켜면 봇이 메시지 내용을 못 읽음)
+  3. OAuth2 → URL Generator 에서 `bot` 선택, 권한 View Channels · Send Messages → 나온 주소로 디스코드 서버에 초대
+  4. 디스코드 설정 → 고급 → 개발자 모드 켜고, 채널 우클릭 → ID 복사
+  5. `config.yml`의 `discord.enabled: true`, `token`, `channel-id` 입력 후 재시작
+  6. 마인크래프트 콘솔에서 `whitelist on` (화이트리스트 자체는 따로 켜야 함)
+- 토큰은 비밀번호와 같습니다. 남에게 보여 주거나 저장소에 올리지 마세요. 유출되면 개발자 포털에서 Reset Token.
 
 ### 3명 이상 모임 기록
 - 3명 이상이 24블록 안에 1분 넘게 함께 있으면 `과밀.log`에 기록만 합니다. **패널티는 없습니다.**

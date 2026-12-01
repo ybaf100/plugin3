@@ -47,6 +47,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
     private UpgradeFeature upgrades;
     private OfflineBodyFeature offlineBodies;
     private BorderLogFeature borderLogs;
+    private dev.groupsurvival.gss.feature.DiscordWhitelistFeature discord;
 
     @Override
     public void onEnable() {
@@ -96,13 +97,17 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         }
         schedule.start();
         ServerStateFeature serverState = new ServerStateFeature(this, border, schedule);
+        if (getConfig().getBoolean("discord.enabled", false)) {
+            discord = new dev.groupsurvival.gss.feature.DiscordWhitelistFeature(this, fileLog);
+            discord.start();
+        }
         JoinNoticeFeature joinNotice = null;
         if (getConfig().getBoolean("join-notice.enabled", true)) {
             joinNotice = new JoinNoticeFeature(this, schedule);
             register(joinNotice);
         }
         register(serverState);
-        Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs, joinNotice));
+        Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs, joinNotice, discord));
 
         register(new DragonFeature(this));
         if (getConfig().getBoolean("vault.enabled", true)) register(new dev.groupsurvival.gss.feature.VaultCooldownFeature(this));
@@ -181,6 +186,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (upgrades != null) upgrades.closeAll();
         if (offlineBodies != null) offlineBodies.shutdown();
         if (borderLogs != null) borderLogs.save();
+        if (discord != null) discord.stop();
         if (PacketEvents.getAPI() != null) {
             for (PacketListenerCommon listener : packetListeners) {
                 PacketEvents.getAPI().getEventManager().unregisterListener(listener);
