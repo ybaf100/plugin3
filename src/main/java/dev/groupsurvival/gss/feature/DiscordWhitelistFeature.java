@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import org.bukkit.Bukkit;
+import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -47,13 +48,18 @@ public final class DiscordWhitelistFeature {
 
     private final JavaPlugin plugin;
     private final FileLog log;
-    private final String token;
-    private final String channelId;
-    private final String roleId;
-    private final boolean deleteMessages;
-    private final long replyDeleteSeconds;
-    private final String apiBase;
-    private final String gatewayUrl;
+    private volatile boolean enabled;
+    private volatile String token = "";
+    private volatile String channelId = "";
+    private volatile String roleId = "";
+    private volatile boolean deleteMessages;
+    private volatile long replyDeleteSeconds;
+    private volatile boolean successReply;
+    private volatile String apiBase = "";
+    private volatile String gatewayUrl = "";
+    /** 연결 세대: 다시 불러오거나 다시 연결하면 늘어남 → 예전 연결의 콜백은 무시 */
+    private volatile int generation;
+    private volatile String lastProblem = "";
     private final File linksFile;
     private final Map<String, String> links = new ConcurrentHashMap<>(); // 디스코드 ID → 닉네임
     private final Map<String, UUID> linkIds = new ConcurrentHashMap<>(); // 디스코드 ID → 마인크래프트 UUID
@@ -76,65 +82,122 @@ public final class DiscordWhitelistFeature {
     public DiscordWhitelistFeature(JavaPlugin plugin, FileLog log) {
         this.plugin = plugin;
         this.log = log;
-        var config = plugin.getConfig();
-        this.token = config.getString("discord.token", "").trim();
-        this.channelId = config.getString("discord.channel-id", "").trim();
-        this.roleId = config.getString("discord.required-role-id", "").trim();
-        this.deleteMessages = config.getBoolean("discord.delete-messages", false);
-        this.replyDeleteSeconds = Math.max(0, config.getLong("discord.reply-delete-seconds", 0));
-        this.apiBase = config.getString("discord.api-base", "https://discord.com/api/v10");
-        this.gatewayUrl = config.getString("discord.gateway-url", "wss://gateway.discord.gg/?v=10&encoding=json");
         this.linksFile = new File(plugin.getDataFolder(), "discord-links.yml");
         loadLinks();
+        configure(plugin.getConfig().getConfigurationSection("discord"));
+    }
+
+    private void configure(ConfigurationSection c) {
+        if (c == null) c = new YamlConfiguration();
+        enabled = c.getBoolean("enabled", false);
+        token = c.getString("token", "").trim();
+        channelId = c.getString("channel-id", "").trim();
+        roleId = c.getString("required-role-id", "").trim();
+        deleteMessages = c.getBoolean("delete-messages", false);
+        replyDeleteSeconds = Math.max(0, c.getLong("reply-delete-seconds", 0));
+        successReply = c.getBoolean("success-reply", false);
+        apiBase = c.getString("api-base", "https://discord.com/api/v10");
+        gatewayUrl = c.getString("gateway-url", "wss://gateway.discord.gg/?v=10&encoding=json");
     }
 
     public void start() {
-        if (token.isEmpty() || channelId.isEmpty()) {
-            plugin.getLogger().warning("디스코드 봇: discord.token 또는 discord.channel-id 가 비어 있어 연결하지 않습니다.");
+        if (!enabled) {
+            problem("꺼져 있음 (config.yml 의 discord.enabled: false)", false);
             return;
         }
+        if (token.isEmpty() || channelId.isEmpty()) {
+            problem("discord.token 또는 discord.channel-id 가 비어 있어 연결하지 않습니다", true);
+            return;
+        }
+        if (!channelId.matches("\\d{15,25}")) {
+            problem("discord.channel-id 가 채널 ID(숫자) 형식이 아닙니다: " + channelId + " (따옴표 안에 숫자만)", true);
+            return;
+        }
+        lastProblem = "";
         running = true;
-        connect();
+        reconnectDelay = 5;
+        connect(++generation);
     }
 
+    /** 연결 끊기 (플러그인 종료 시 shutdown 도 같이) */
     public void stop() {
         running = false;
+        ready = false;
+        generation++;
         if (heartbeat != null) heartbeat.cancel(false);
         WebSocket ws = socket;
+        socket = null;
         if (ws != null) ws.sendClose(WebSocket.NORMAL_CLOSURE, "shutdown");
+    }
+
+    public void shutdown() {
+        stop();
         timer.shutdownNow();
+    }
+
+    /** 콘솔 gss discord reload: config.yml 의 discord 부분만 다시 읽고 다시 연결 (서버 재시작 필요 없음) */
+    public void reload(Consumer<String> out) {
+        stop();
+        YamlConfiguration file = YamlConfiguration.loadConfiguration(new File(plugin.getDataFolder(), "config.yml"));
+        configure(file.getConfigurationSection("discord"));
+        start();
+        out.accept(enabled && running ? "[GSS] 디스코드 설정을 다시 읽었습니다. 연결 중… (잠시 뒤 gss discord 로 확인)"
+                : "[GSS] 디스코드 봇을 시작하지 않았습니다: " + lastProblem);
+    }
+
+    private void problem(String text, boolean warn) {
+        lastProblem = text;
+        if (warn) plugin.getLogger().warning("디스코드 봇: " + text);
+        else plugin.getLogger().info("디스코드 봇: " + text);
     }
 
     // ───────────────────────── 게이트웨이 연결 ─────────────────────────
 
-    private void connect() {
-        if (!running) return;
+    private void connect(int gen) {
+        if (!running || gen != generation) return;
         synchronized (buffer) {
             buffer.setLength(0);
         }
-        http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(15)).buildAsync(URI.create(gatewayUrl), new Listener())
+        http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(15)).buildAsync(URI.create(gatewayUrl), new Listener(gen))
                 .whenComplete((ws, error) -> {
-                    if (error != null) {
-                        plugin.getLogger().warning("디스코드 봇: 연결 실패 (" + error.getMessage() + "), " + reconnectDelay + "초 뒤 다시 시도");
-                        scheduleReconnect();
-                    } else {
-                        socket = ws;
+                    if (error != null && gen == generation) {
+                        Throwable cause = error.getCause() != null ? error.getCause() : error;
+                        problem("디스코드에 접속하지 못했습니다 (" + cause + "), " + reconnectDelay + "초 뒤 다시 시도", true);
+                        scheduleReconnect(gen);
                     }
                 });
     }
 
-    private void scheduleReconnect() {
+    /** 끊긴 연결 하나당 한 번만 다시 연결 (onClose·onError 가 둘 다 와도) */
+    private synchronized void scheduleReconnect(int gen) {
+        if (gen != generation) return;
         ready = false;
+        socket = null;
         if (heartbeat != null) heartbeat.cancel(false);
         if (!running) return;
+        int next = ++generation;
         int delay = reconnectDelay;
         reconnectDelay = Math.min(300, reconnectDelay * 2);
-        timer.schedule(this::connect, delay, TimeUnit.SECONDS);
+        timer.schedule(() -> connect(next), delay, TimeUnit.SECONDS);
     }
 
     private final class Listener implements WebSocket.Listener {
+        private final int gen;
+
+        Listener(int gen) {
+            this.gen = gen;
+        }
+
+        @Override
+        public void onOpen(WebSocket ws) {
+            if (gen == generation) socket = ws;
+            else ws.sendClose(WebSocket.NORMAL_CLOSURE, "old");
+            ws.request(1);
+        }
+
         @Override
         public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
+            if (gen != generation) return null;
             String text = null;
             synchronized (buffer) {
                 buffer.append(data);
@@ -156,23 +219,29 @@ public final class DiscordWhitelistFeature {
 
         @Override
         public CompletionStage<?> onClose(WebSocket ws, int status, String reason) {
-            if (status == 4004) {
-                plugin.getLogger().warning("디스코드 봇: 토큰이 잘못됐습니다 (discord.token). 연결을 멈춥니다.");
-                running = false;
-            } else if (status == 4014) {
-                plugin.getLogger().warning("디스코드 봇: 개발자 포털에서 MESSAGE CONTENT INTENT 를 켜야 합니다. 연결을 멈춥니다.");
+            if (gen != generation) return null;
+            String fatal = switch (status) {
+                case 4004 -> "토큰이 잘못됐습니다 (discord.token). 개발자 포털 Bot 화면에서 Reset Token 으로 새로 복사해 넣으세요";
+                case 4014 -> "개발자 포털 Bot 화면의 MESSAGE CONTENT INTENT 를 켜야 합니다";
+                case 4013 -> "잘못된 intents 값 (플러그인 문제)";
+                case 4012 -> "지원하지 않는 API 버전 (플러그인 문제)";
+                default -> null;
+            };
+            if (fatal != null) {
+                problem(fatal + ". 고친 뒤 콘솔에서 gss discord reload", true);
                 running = false;
             } else if (running) {
                 plugin.getLogger().info("디스코드 봇: 연결이 끊겨 다시 연결합니다 (" + status + " " + reason + ")");
             }
-            scheduleReconnect();
+            scheduleReconnect(gen);
             return null;
         }
 
         @Override
         public void onError(WebSocket ws, Throwable error) {
-            plugin.getLogger().warning("디스코드 봇: 연결 오류 " + error.getMessage());
-            scheduleReconnect();
+            if (gen != generation) return;
+            problem("연결 오류 " + error, true);
+            scheduleReconnect(gen);
         }
     }
 
@@ -227,7 +296,9 @@ public final class DiscordWhitelistFeature {
             reconnectDelay = 5;
             JsonObject user = d.getAsJsonObject("user");
             botName = user.get("username").getAsString();
+            lastProblem = "";
             plugin.getLogger().info("디스코드 봇 연결됨: " + botName + " (채널 " + channelId + ")");
+            checkChannel();
             return;
         }
         if (!type.equals("MESSAGE_CREATE")) return;
@@ -238,6 +309,7 @@ public final class DiscordWhitelistFeature {
         String messageId = str(d, "id");
         String content = str(d, "content").trim();
         if (deleteMessages) deleteMessage(messageId);
+        String reactTo = deleteMessages ? null : messageId; // 지운 메시지에는 반응을 못 닮
         if (!roleId.isEmpty() && !hasRole(d, roleId)) {
             reply(userId, "이 채널에서 등록할 수 있는 역할이 없습니다.");
             return;
@@ -246,7 +318,7 @@ public final class DiscordWhitelistFeature {
             reply(userId, "마인크래프트 닉네임만 입력해 주세요 (영문·숫자·밑줄, 3~16자).");
             return;
         }
-        register(userId, author.get("username").getAsString(), content);
+        register(userId, author.get("username").getAsString(), content, reactTo);
     }
 
     private static String str(JsonObject o, String key) {
@@ -264,7 +336,7 @@ public final class DiscordWhitelistFeature {
 
     // ───────────────────────── 화이트리스트 등록 ─────────────────────────
 
-    private void register(String userId, String discordName, String name) {
+    private void register(String userId, String discordName, String name, String messageId) {
         // 정품 계정 확인 (모장 조회, 비동기)
         plugin.getServer().getScheduler().runTaskAsynchronously(plugin, () -> {
             UUID id;
@@ -302,9 +374,14 @@ public final class DiscordWhitelistFeature {
                 saveLinks();
                 log.write("시스템/디스코드.log", FileLog.line("디스코드 " + discordName + "(" + userId + ")가 " + finalName
                         + " 화이트리스트 등록" + (previous != null && !previous.equalsIgnoreCase(finalName) ? " (이전 " + previous + " 해제)" : "")));
-                reply(userId, previous != null && !previous.equalsIgnoreCase(finalName)
+                String done = previous != null && !previous.equalsIgnoreCase(finalName)
                         ? "화이트리스트를 새 닉네임으로 바꿨습니다. (이전 닉네임은 해제됨)"
-                        : "화이트리스트에 등록됐습니다.");
+                        : "화이트리스트에 등록됐습니다.";
+                // 성공: 쓴 메시지에 ✅ 반응. 반응을 못 달면(권한 없음 등) 글로 답장
+                if (messageId == null) reply(userId, done);
+                else react(messageId, ok -> {
+                    if (!ok || successReply) reply(userId, done);
+                });
             });
         });
     }
@@ -328,6 +405,38 @@ public final class DiscordWhitelistFeature {
                 });
     }
 
+    /** 메시지에 ✅ 반응 (반응 추가 + 메시지 기록 보기 권한 필요) */
+    private void react(String messageId, Consumer<Boolean> done) {
+        HttpRequest req = request("/channels/" + channelId + "/messages/" + messageId + "/reactions/%E2%9C%85/@me")
+                .PUT(HttpRequest.BodyPublishers.noBody()).build();
+        http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).whenComplete((r, error) -> {
+            boolean ok = error == null && r.statusCode() / 100 == 2;
+            if (!ok) {
+                problem("✅ 반응을 달지 못했습니다 (" + (error != null ? error.toString() : "HTTP " + r.statusCode() + " " + r.body())
+                        + "). 봇 권한에 반응 추가(Add Reactions)·메시지 기록 보기(Read Message History)가 있는지 확인하세요. 대신 글로 답장합니다", true);
+            }
+            done.accept(ok);
+        });
+    }
+
+    /** 연결 직후 채널을 볼 수 있는지 확인 (채널 ID·권한 문제를 바로 알려 줌) */
+    private void checkChannel() {
+        http.sendAsync(request("/channels/" + channelId).GET().build(), HttpResponse.BodyHandlers.ofString()).whenComplete((r, error) -> {
+            if (error != null) return;
+            int code = r.statusCode();
+            if (code == 404) problem("채널을 찾을 수 없습니다 (discord.channel-id 확인, 채널 우클릭 → ID 복사)", true);
+            else if (code == 403) problem("봇이 그 채널을 볼 수 없습니다. 봇을 서버에 초대했는지, 채널 권한에 채널 보기·메시지 보내기·반응 추가·메시지 기록 보기가 있는지 확인하세요", true);
+            else if (code / 100 == 2) {
+                try {
+                    String name = JsonParser.parseString(r.body()).getAsJsonObject().get("name").getAsString();
+                    plugin.getLogger().info("디스코드 봇: #" + name + " 채널에서 닉네임을 받습니다");
+                } catch (RuntimeException ignored) {
+                    // 이름 없는 채널
+                }
+            }
+        });
+    }
+
     /** 채널에 "@사용자 내용" 답장 (닉네임은 적지 않음), reply-delete-seconds 뒤 지움 */
     private void reply(String userId, String text) {
         JsonObject body = new JsonObject();
@@ -341,7 +450,7 @@ public final class DiscordWhitelistFeature {
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build();
         http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenAccept(r -> {
             if (r.statusCode() / 100 != 2) {
-                plugin.getLogger().warning("디스코드 봇: 답장 실패 HTTP " + r.statusCode());
+                problem("답장 실패 HTTP " + r.statusCode() + " " + r.body() + " (봇에게 이 채널의 메시지 보내기 권한이 있는지 확인)", true);
                 return;
             }
             if (replyDeleteSeconds <= 0) return;
@@ -390,8 +499,10 @@ public final class DiscordWhitelistFeature {
 
     public List<String> status() {
         List<String> out = new ArrayList<>();
-        out.add("[GSS] 디스코드 봇: " + (!running ? "꺼짐" : ready ? "연결됨 (" + botName + ")" : "연결 중")
+        out.add("[GSS] 디스코드 봇: " + (!running ? "멈춤" : ready ? "연결됨 (" + botName + ")" : "연결 중")
                 + ", 채널 " + (channelId.isEmpty() ? "(설정 안 됨)" : channelId) + ", 등록된 계정 " + links.size() + "명");
+        if (!lastProblem.isEmpty()) out.add("[GSS] 마지막 문제: " + lastProblem);
+        if (!org.bukkit.Bukkit.hasWhitelist()) out.add("[GSS] 주의: 서버 화이트리스트가 꺼져 있습니다 (콘솔: whitelist on)");
         return out;
     }
 

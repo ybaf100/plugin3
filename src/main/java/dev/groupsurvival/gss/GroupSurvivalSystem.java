@@ -97,10 +97,8 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         }
         schedule.start();
         ServerStateFeature serverState = new ServerStateFeature(this, border, schedule);
-        if (getConfig().getBoolean("discord.enabled", false)) {
-            discord = new dev.groupsurvival.gss.feature.DiscordWhitelistFeature(this, fileLog);
-            discord.start();
-        }
+        discord = new dev.groupsurvival.gss.feature.DiscordWhitelistFeature(this, fileLog);
+        discord.start(); // discord.enabled 가 꺼져 있으면 시작하지 않음 (gss discord reload 로 나중에 켤 수 있음)
         JoinNoticeFeature joinNotice = null;
         if (getConfig().getBoolean("join-notice.enabled", true)) {
             joinNotice = new JoinNoticeFeature(this, schedule);
@@ -186,7 +184,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (upgrades != null) upgrades.closeAll();
         if (offlineBodies != null) offlineBodies.shutdown();
         if (borderLogs != null) borderLogs.save();
-        if (discord != null) discord.stop();
+        if (discord != null) discord.shutdown();
         if (PacketEvents.getAPI() != null) {
             for (PacketListenerCommon listener : packetListeners) {
                 PacketEvents.getAPI().getEventManager().unregisterListener(listener);

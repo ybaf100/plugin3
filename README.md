@@ -82,7 +82,8 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `gss exhausted <add\|remove\|list> [재료]` | 맵에서 다 떨어진 강화 재료를 소진 처리 → 대체 재료로 바뀜 |
 | `gss logs` | 월드보더 안에서 발견된 원목 종류, 검사한 청크 수 |
 | `gss logs scan` | 이미 생성된 청크를 불러와 원목 검사 (Chunky 로 미리 생성해 둔 뒤 한 번) |
-| `gss discord` | 디스코드 봇 연결 상태, 채널, 등록된 계정 수 |
+| `gss discord` | 디스코드 봇 연결 상태, 채널, 등록된 계정 수, 마지막 문제(토큰·권한 오류 등) |
+| `gss discord reload` | `config.yml`의 `discord` 설정만 다시 읽고 다시 연결 (서버 재시작 필요 없음) |
 | `gss discord unlink <닉네임\|디스코드ID>` | 디스코드 등록 해제 + 화이트리스트에서 빼기 |
 
 - 게임 안에서는 OP라도 실행할 수 없고 콘솔(RCON 포함)에서만 됩니다.
@@ -419,7 +420,8 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 - 저장소의 `접속공지.txt`가 지금 규칙에 맞춘 공지입니다. 이 내용을 Gist 에 올리면 됩니다.
 
 ### 디스코드 화이트리스트 봇
-- 플러그인이 직접 디스코드 봇을 돌립니다. 정해진 채널에 마인크래프트 닉네임만 쓰면 화이트리스트에 등록되고, 봇이 `@멘션`으로 결과를 답장합니다 (답장에는 닉네임을 적지 않음).
+- 플러그인이 직접 디스코드 봇을 돌립니다. 정해진 채널에 마인크래프트 닉네임만 쓰면 화이트리스트에 등록되고 **그 메시지에 ✅ 반응**이 달립니다. 등록이 안 되면 봇이 `@멘션`으로 이유를 답장합니다 (답장에는 닉네임을 적지 않음).
+- 반응 권한이 없으면 ✅ 대신 글로 답장합니다. `discord.success-reply: true`면 성공 때도 글로 답장합니다.
 - 디스코드 계정 하나당 닉네임 하나입니다. 같은 사람이 다른 닉네임을 쓰면 이전 닉네임은 화이트리스트에서 빠지고 새 닉네임으로 바뀝니다. 다른 사람이 이미 등록한 닉네임은 거절됩니다.
 - 닉네임 형식(영문·숫자·밑줄 3~16자)이 아니면 안내만 하고, 정품 서버(online-mode)에서는 모장에 없는 닉네임도 거절합니다.
 - 쓴 메시지와 봇 답장은 기본으로 지우지 않습니다 (`discord.delete-messages`, `discord.reply-delete-seconds`).
@@ -428,10 +430,11 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 - **설정 순서**
   1. [디스코드 개발자 포털](https://discord.com/developers/applications)에서 앱 만들기 → Bot → Reset Token 으로 토큰 복사
   2. 같은 화면 Privileged Gateway Intents 에서 **MESSAGE CONTENT INTENT** 켜기 (안 켜면 봇이 메시지 내용을 못 읽음)
-  3. OAuth2 → URL Generator 에서 `bot` 선택, 권한 View Channels · Send Messages → 나온 주소로 디스코드 서버에 초대
+  3. OAuth2 → URL Generator 에서 `bot` 선택, 권한 View Channels · Send Messages · Add Reactions · Read Message History → 나온 주소로 디스코드 서버에 초대 (비공개 채널이면 채널 권한에도 봇 추가)
   4. 디스코드 설정 → 고급 → 개발자 모드 켜고, 채널 우클릭 → ID 복사
-  5. `config.yml`의 `discord.enabled: true`, `token`, `channel-id` 입력 후 재시작
+  5. `config.yml`의 `discord.enabled: true`, `token`, `channel-id`(따옴표 안에 숫자) 입력 → 콘솔 `gss discord reload` → `gss discord`로 "연결됨" 확인
   6. 마인크래프트 콘솔에서 `whitelist on` (화이트리스트 자체는 따로 켜야 함)
+- 안 될 때: 콘솔 `gss discord`의 "마지막 문제"에 원인이 나옵니다 (토큰 오류, MESSAGE CONTENT INTENT 꺼짐, 채널 ID 틀림, 채널 권한 없음 등).
 - 토큰은 비밀번호와 같습니다. 남에게 보여 주거나 저장소에 올리지 마세요. 유출되면 개발자 포털에서 Reset Token.
 
 ### 3명 이상 모임 기록

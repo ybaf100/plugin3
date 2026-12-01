@@ -65,6 +65,7 @@ public final class GssCommand implements CommandExecutor {
             case "exhausted" -> exhausted(sender, args);
             case "discord" -> {
                 if (discord == null) sender.sendMessage("[GSS] 디스코드 봇이 꺼져 있습니다 (discord.enabled).");
+                else if (args.length >= 2 && args[1].equalsIgnoreCase("reload")) discord.reload(sender::sendMessage);
                 else if (args.length >= 3 && args[1].equalsIgnoreCase("unlink")) discord.unlink(args[2], sender::sendMessage);
                 else discord.status().forEach(sender::sendMessage);
             }
@@ -90,7 +91,7 @@ public final class GssCommand implements CommandExecutor {
                 sender.sendMessage("        gss border  (월드보더 단계 확인)");
                 sender.sendMessage("        gss maintenance <on [이유]|off>  (점검 모드)");
                 sender.sendMessage("        gss state  (서버 상태 확인)");
-                sender.sendMessage("        gss discord [unlink <닉네임|디스코드ID>]  (디스코드 화이트리스트 봇 상태 / 연결 해제)");
+                sender.sendMessage("        gss discord [reload|unlink <닉네임|디스코드ID>]  (디스코드 봇 상태 / 설정 다시 읽기 / 연결 해제)");
                 sender.sendMessage("        gss notice [reload]  (접속 공지 보기 / Gist 에서 다시 받아오기)");
                 sender.sendMessage("        gss exhausted <add|remove|list> [재료]  (맵에서 다 떨어진 강화 재료 → 대체 재료)");
                 sender.sendMessage("        gss logs [scan]  (월드보더 안에서 발견된 원목 종류 / 이미 생성된 청크 검사)");

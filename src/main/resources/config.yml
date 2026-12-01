@@ -363,7 +363,10 @@ discord:
   # 디스코드 화이트리스트 봇: 정해진 채널에 마인크래프트 닉네임을 쓰면 화이트리스트에 등록 (플러그인이 직접 봇을 돌림)
   # 1) https://discord.com/developers/applications 에서 앱 만들기 → Bot → Reset Token 으로 토큰 복사
   # 2) 같은 화면 "Privileged Gateway Intents" 에서 MESSAGE CONTENT INTENT 켜기
-  # 3) OAuth2 → URL Generator 에서 bot 선택, 권한: View Channels, Send Messages (메시지를 지우려면 Manage Messages) → 서버에 초대
+  # 3) OAuth2 → URL Generator 에서 bot 선택, 권한: View Channels, Send Messages, Add Reactions, Read Message History
+  #    (메시지를 지우려면 Manage Messages) → 나온 주소로 서버에 초대
+  # 5) 아래 enabled: true, token, channel-id 를 넣고 콘솔에서 gss discord reload (재시작 안 해도 됨) → gss discord 로 상태 확인
+  # 등록되면 쓴 메시지에 ✅ 반응을 달고, 안 되면 이유를 답장함
   # 4) 디스코드 설정 → 고급 → 개발자 모드 켜고, 채널 우클릭 → ID 복사
   # 디스코드 계정 하나당 닉네임 하나 (다시 쓰면 이전 닉네임은 화이트리스트에서 빠짐). 답장에는 닉네임을 적지 않음
   # 화이트리스트는 서버에서 따로 켜야 함 (콘솔: whitelist on)
@@ -373,6 +376,7 @@ discord:
   required-role-id: ""   # 이 역할이 있는 사람만 등록 가능 (비우면 누구나)
   delete-messages: false # 쓴 메시지를 지울지 (메시지 관리 권한 필요)
   reply-delete-seconds: 0  # 봇 답장을 몇 초 뒤 지울지 (0 = 지우지 않음)
+  success-reply: false   # 등록 성공 때 ✅ 반응에 더해 글로도 답장할지
 
 vault:
   # 시련의 회당 금고(일반·불길한)를 연 뒤 이 시간(분)이 지나면 같은 금고를 다시 열 수 있음 (바닐라는 한 번만)
