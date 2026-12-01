@@ -38,7 +38,7 @@ commands:
     aliases: [saturation]
   gss:
     description: Group Survival System 관리 명령어 (콘솔 전용)
-    usage: /gss <elytra|health|haste|saturation|border|maintenance|state|logs> ...
+    usage: /gss <elytra|health|haste|saturation|border|maintenance|state|logs|exhausted|notice> ...
 
 permissions:
   gss.nightvision:

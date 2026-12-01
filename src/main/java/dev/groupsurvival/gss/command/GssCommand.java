@@ -31,10 +31,13 @@ public final class GssCommand implements CommandExecutor {
     private final ServerStateFeature state;
 
     private final dev.groupsurvival.gss.feature.BorderLogFeature borderLogs;
+    private final dev.groupsurvival.gss.feature.JoinNoticeFeature joinNotice;
 
     public GssCommand(ElytraFeature elytra, UpgradeFeature upgrades, WorldBorderFeature border, ServerStateFeature state,
-                      dev.groupsurvival.gss.feature.BorderLogFeature borderLogs) {
+                      dev.groupsurvival.gss.feature.BorderLogFeature borderLogs,
+                      dev.groupsurvival.gss.feature.JoinNoticeFeature joinNotice) {
         this.borderLogs = borderLogs;
+        this.joinNotice = joinNotice;
         this.elytra = elytra;
         this.upgrades = upgrades;
         this.border = border;
@@ -57,6 +60,11 @@ public final class GssCommand implements CommandExecutor {
             case "maintenance" -> maintenance(sender, args);
             case "state" -> state.status().forEach(sender::sendMessage);
             case "exhausted" -> exhausted(sender, args);
+            case "notice" -> {
+                if (joinNotice == null) sender.sendMessage("[GSS] 접속 공지 기능이 꺼져 있습니다.");
+                else if (args.length >= 2 && args[1].equalsIgnoreCase("reload")) joinNotice.fetch(sender::sendMessage);
+                else joinNotice.status().forEach(sender::sendMessage);
+            }
             case "logs" -> {
                 if (borderLogs == null) sender.sendMessage("[GSS] 원목 기록 기능이 꺼져 있습니다.");
                 else if (args.length >= 2 && args[1].equalsIgnoreCase("scan")) borderLogs.scanExisting(sender::sendMessage);
@@ -74,6 +82,7 @@ public final class GssCommand implements CommandExecutor {
                 sender.sendMessage("        gss border  (월드보더 단계 확인)");
                 sender.sendMessage("        gss maintenance <on [이유]|off>  (점검 모드)");
                 sender.sendMessage("        gss state  (서버 상태 확인)");
+                sender.sendMessage("        gss notice [reload]  (접속 공지 보기 / Gist 에서 다시 받아오기)");
                 sender.sendMessage("        gss exhausted <add|remove|list> [재료]  (맵에서 다 떨어진 강화 재료 → 대체 재료)");
                 sender.sendMessage("        gss logs [scan]  (월드보더 안에서 발견된 원목 종류 / 이미 생성된 청크 검사)");
             }

@@ -47,7 +47,7 @@ public final class BorderLogFeature implements Listener {
         TRACKED = List.copyOf(all);
     }
 
-    private static final int SCAN_VERSION = 3; // 기록 대상이 늘면 올림 (이미 검사한 청크도 다시 검사)
+    private static final int SCAN_VERSION = 4; // 4: 가장 가까운 위치(거리)까지 기록 // 기록 대상이 늘면 올림 (이미 검사한 청크도 다시 검사)
     /** 지금까지 발견된 원목 (강화 재료에서 읽음) */
     private static final Set<Material> found = ConcurrentHashMap.newKeySet();
 
@@ -62,15 +62,32 @@ public final class BorderLogFeature implements Listener {
         return list;
     }
 
-    /** 월드보더 안에서 이 블록이 발견됐는지 (조건부 재료) */
-    public static boolean hasBlock(Material block) {
-        return found.contains(block);
+    /** 블록마다 보더 중심에서 가장 가까운 발견 위치까지의 거리 (가로·세로 중 큰 쪽, 블록) */
+    private static final Map<Material, Double> nearest = new ConcurrentHashMap<>();
+    /** 판단 범위(한 변) = max(기준 단계 크기, 지금 적용된 보더 단계 크기) */
+    private static volatile double baseSize = 10000;
+    private static volatile java.util.function.DoubleSupplier currentSize = () -> 0;
+
+    /** 지금 판단 범위의 절반 (보더가 기준 단계보다 넓어지면 함께 넓어짐) */
+    public static double judgeHalf() {
+        return Math.max(baseSize, currentSize.getAsDouble()) / 2;
     }
 
-    /** 발견된 원목 종류 (LOGS 순서) */
+    /** 지금 적용된 월드보더 크기 (WorldBorderFeature 에서 연결) */
+    public static void setCurrentSize(java.util.function.DoubleSupplier supplier) {
+        currentSize = supplier;
+    }
+
+    /** 판단 범위(3단계 보더, 더 넓어졌으면 그 보더) 안에서 이 블록이 발견됐는지 (조건부 재료) */
+    public static boolean hasBlock(Material block) {
+        Double distance = nearest.get(block);
+        return distance != null && distance < judgeHalf();
+    }
+
+    /** 판단 범위 안에서 발견된 원목 종류 (LOGS 순서) */
     public static List<Material> found() {
         List<Material> list = new ArrayList<>();
-        for (Material log : LOGS) if (found.contains(log)) list.add(log);
+        for (Material log : LOGS) if (hasBlock(log)) list.add(log);
         return list;
     }
 
@@ -94,6 +111,12 @@ public final class BorderLogFeature implements Listener {
             if (value instanceof Number number) size = Math.max(size, number.doubleValue());
         }
         if (size <= 0) size = config.getDouble("border-logs.size", 10000);
+        // 판단 기준 단계 (기본 3단계). 보더가 이보다 넓어지면 그 보더까지 포함해서 판단
+        int baseStage = Math.max(1, config.getInt("border-logs.base-stage", 3));
+        List<Map<?, ?>> stageList = config.getMapList("world-border.stages");
+        double base = size;
+        if (baseStage <= stageList.size() && stageList.get(baseStage - 1).get("size") instanceof Number n) base = n.doubleValue();
+        baseSize = base;
         double cx = config.getDouble("world-border.center-x", 0), cz = config.getDouble("world-border.center-z", 0);
         this.minX = cx - size / 2;
         this.maxX = cx + size / 2;
@@ -139,13 +162,20 @@ public final class BorderLogFeature implements Listener {
         var pdc = chunk.getPersistentDataContainer();
         Integer version = pdc.get(scanKey, PersistentDataType.INTEGER);
         if (version != null && version >= SCAN_VERSION) return;
+        // 이 청크에서 보더 중심에 가장 가까운 블록까지의 거리 (가로·세로 중 큰 쪽)
+        double cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+        double dx = Math.max(0, Math.max(x0 - cx, cx - (x0 + 15))), dz = Math.max(0, Math.max(z0 - cz, cz - (z0 + 15)));
+        double distance = Math.max(dx, dz);
         for (Material log : TRACKED) {
-            if (found.contains(log)) continue;
+            Double known = nearest.get(log);
+            if (known != null && known <= distance) continue; // 이미 더 가까운 곳에서 발견
             for (BlockData state : states.get(log)) {
                 if (chunk.contains(state)) {
+                    boolean isNew = !found.contains(log);
                     found.add(log);
+                    nearest.put(log, distance);
                     firstSeen.put(log, chunk.getWorld().getName() + " " + (chunk.getX() * 16 + 8) + ", " + (chunk.getZ() * 16 + 8));
-                    plugin.getLogger().info("월드보더 안에서 새로 발견: " + log.name() + " (청크 " + chunk.getX() + ", " + chunk.getZ() + ")");
+                    if (isNew) plugin.getLogger().info("월드보더 안에서 새로 발견: " + log.name() + " (청크 " + chunk.getX() + ", " + chunk.getZ() + ")");
                     break;
                 }
             }
@@ -217,13 +247,14 @@ public final class BorderLogFeature implements Listener {
         lines.add("[GSS] 월드보더 안 원목: " + found().size() + " / " + LOGS.size() + "종 발견 (범위 "
                 + (int) (maxX - minX) + "×" + (int) (maxZ - minZ) + ", 검사한 청크 " + scanned + " / 약 " + total + ")");
         lines.add("  (네더 자루 " + NETHER_STEMS + " 는 조사 없이 항상 포함)");
-        for (Material log : LOGS) {
-            lines.add("  " + (found.contains(log) ? "✔ " : "✘ ") + log.name()
-                    + (firstSeen.containsKey(log) ? "  (처음 발견: " + firstSeen.get(log) + ")" : ""));
-        }
-        for (Material block : OTHER_BLOCKS) {
-            lines.add("  " + (found.contains(block) ? "✔ " : "✘ ") + block.name() + " (조건부 재료용)"
-                    + (firstSeen.containsKey(block) ? "  (처음 발견: " + firstSeen.get(block) + ")" : ""));
+        lines.add("  판단 범위: " + (int) (judgeHalf() * 2) + "×" + (int) (judgeHalf() * 2)
+                + " (기준 단계 " + (int) baseSize + ", 보더가 더 넓어지면 함께 넓어짐)");
+        for (Material block : TRACKED) {
+            Double distance = nearest.get(block);
+            String mark = hasBlock(block) ? "✔ " : found.contains(block) ? "△ " : "✘ ";
+            lines.add("  " + mark + block.name() + (OTHER_BLOCKS.contains(block) ? " (조건부 재료용)" : "")
+                    + (distance != null ? "  (가장 가까운 곳: 중심에서 " + Math.round(distance) + "블록"
+                    + (hasBlock(block) ? "" : ", 판단 범위 밖") + ")" : ""));
         }
         if (scanned < total) {
             lines.add("  ※ 아직 검사하지 않은 청크가 있습니다. Chunky 로 미리 생성하면 새로 생성되는 청크는 바로 검사되고,");
@@ -242,14 +273,37 @@ public final class BorderLogFeature implements Listener {
             Material material = Material.matchMaterial(key);
             if (material == null || !TRACKED.contains(material)) continue;
             found.add(material);
-            firstSeen.put(material, section.getString(key, ""));
+            if (section.isConfigurationSection(key)) {
+                firstSeen.put(material, section.getString(key + ".first", ""));
+                nearest.put(material, section.getDouble(key + ".nearest", 0));
+            } else {
+                // 예전 형식 (처음 발견 위치만): 그 위치로 거리를 어림 (다시 검사하면 정확해짐)
+                String first = section.getString(key, "");
+                firstSeen.put(material, first);
+                nearest.put(material, distanceOf(first));
+            }
+        }
+    }
+
+    /** "world 104, -408" → 보더 중심에서의 거리 */
+    private double distanceOf(String location) {
+        try {
+            String[] parts = location.substring(location.indexOf(' ') + 1).split(",");
+            double x = Double.parseDouble(parts[0].trim()), z = Double.parseDouble(parts[1].trim());
+            return Math.max(Math.abs(x - (minX + maxX) / 2), Math.abs(z - (minZ + maxZ) / 2));
+        } catch (RuntimeException e) {
+            return 0;
         }
     }
 
     public void save() {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("scanned-chunks", scanned);
-        for (Material block : TRACKED) if (found.contains(block)) yaml.set("found." + block.name(), firstSeen.getOrDefault(block, ""));
+        for (Material block : TRACKED) {
+            if (!found.contains(block)) continue;
+            yaml.set("found." + block.name() + ".first", firstSeen.getOrDefault(block, ""));
+            yaml.set("found." + block.name() + ".nearest", nearest.getOrDefault(block, 0.0));
+        }
         try {
             yaml.save(file);
             dirty = false;

@@ -16,6 +16,7 @@ import dev.groupsurvival.gss.feature.HandSwapActionFeature;
 import dev.groupsurvival.gss.feature.NightVisionFeature;
 import dev.groupsurvival.gss.feature.BorderLogFeature;
 import dev.groupsurvival.gss.feature.GroupLogFeature;
+import dev.groupsurvival.gss.feature.JoinNoticeFeature;
 import dev.groupsurvival.gss.feature.OfflineBodyFeature;
 import dev.groupsurvival.gss.feature.PlayerHeadFeature;
 import dev.groupsurvival.gss.feature.RandomSpawnFeature;
@@ -87,11 +88,21 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (getConfig().getBoolean("world-border.enabled", true)) {
             border = new WorldBorderFeature(this, fileLog, schedule);
             border.start();
+            WorldBorderFeature currentBorder = border;
+            BorderLogFeature.setCurrentSize(() -> {
+                WorldBorderFeature.Stage stage = currentBorder.targetStage();
+                return stage == null ? 0 : stage.size();
+            });
         }
         schedule.start();
         ServerStateFeature serverState = new ServerStateFeature(this, border, schedule);
+        JoinNoticeFeature joinNotice = null;
+        if (getConfig().getBoolean("join-notice.enabled", true)) {
+            joinNotice = new JoinNoticeFeature(this, schedule);
+            register(joinNotice);
+        }
         register(serverState);
-        Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs));
+        Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs, joinNotice));
 
         register(new DragonFeature(this));
         if (getConfig().getBoolean("vault.enabled", true)) register(new dev.groupsurvival.gss.feature.VaultCooldownFeature(this));
@@ -108,6 +119,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             AuthFeature auth = new AuthFeature(this, fileLog);
             register(auth);
             Objects.requireNonNull(getCommand("인증")).setExecutor(auth);
+            if (joinNotice != null) joinNotice.setSkipTitle(auth::isPending);
         }
         PlayerHeadFeature heads = null;
         if (getConfig().getBoolean("player-head.enabled", true)) {
@@ -281,6 +293,29 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             changed = true;
         }
         if (changed) getLogger().info("월드보더 단계·MOTD 를 일차 일정(1일차·2일차·3일차) 방식으로 바꿨습니다");
+        // 서버 시작 일정: 2026-12-06(일) 14:00, 2일차 월요일 자정, 3일차 화요일 자정 (비어 있을 때만 채움)
+        String openAt = config.getString("server-state.open-at", "");
+        if (openAt == null || openAt.isBlank()) {
+            config.set("server-state.open-at", "2026-12-06 14:00");
+            getLogger().info("서버 시작 시각을 2026-12-06 14:00 으로 정했습니다 (server-state.open-at)");
+            changed = true;
+        }
+        java.util.List<java.util.Map<?, ?>> dayList = config.getMapList("schedule.days");
+        boolean missingAt = dayList.size() >= 3 && dayList.get(1).get("at") == null && dayList.get(2).get("at") == null
+                && Integer.valueOf(2).equals(dayList.get(1).get("day")) && Integer.valueOf(3).equals(dayList.get(2).get("day"));
+        if (missingAt) {
+            java.util.List<java.util.Map<String, Object>> updated = new java.util.ArrayList<>();
+            for (java.util.Map<?, ?> day : dayList) {
+                java.util.Map<String, Object> copy = new java.util.LinkedHashMap<>();
+                day.forEach((k, v) -> copy.put(String.valueOf(k), v));
+                updated.add(copy);
+            }
+            updated.get(1).put("at", "2026-12-07 00:00");
+            updated.get(2).put("at", "2026-12-08 00:00");
+            config.set("schedule.days", updated);
+            getLogger().info("일차 일정: 2일차 2026-12-07 00:00, 3일차 2026-12-08 00:00 으로 정했습니다");
+            changed = true;
+        }
         // 예전 기본값 (1일차 경험치 2배) → 1배 (기본값은 배율 변화 없음)
         java.util.List<java.util.Map<?, ?>> days = config.getMapList("schedule.days");
         if (days.size() == 3 && days.get(0).get("xp-multiplier") instanceof Number first && first.doubleValue() == 2.0

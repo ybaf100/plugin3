@@ -4,7 +4,7 @@
 
 server-state:
   # 오픈 시각 (한국시간, "yyyy-MM-dd HH:mm"). 이 시각 전에는 OP 외 접속 불가. 비우면 바로 오픈
-  open-at: ""
+  open-at: "2026-12-06 14:00"   # 2026년 12월 6일 (일) 오후 2시
   # 점검 모드 (콘솔 gss maintenance on [이유] / off 로 바꾸면 자동 저장). 켜지면 OP 외 접속 불가
   maintenance: false
   maintenance-reason: "점검 중입니다"
@@ -50,7 +50,9 @@ schedule:
     - day: 1                # 서버 시작
       xp-multiplier: 1.0    # 시작 배율 (기본: 변화 없음)
     - day: 2                # 월드보더 2단계
+      at: "2026-12-07 00:00"  # 월요일 자정
     - day: 3                # 월드보더 3단계, 겉날개 해금, 경험치 배율 조정
+      at: "2026-12-08 00:00"  # 화요일 자정
       elytra: true
       xp-multiplier: 1.0    # 배율 조정 (기본: 변화 없음)
 
@@ -327,6 +329,36 @@ saturation-upgrade:
       - minecraft:husbandry/balanced_diet   # 균형 잡힌 식단 (모든 음식 먹기)
 
 
+join-notice:
+  # 접속할 때 보여 주는 공지. GitHub Gist 주소를 넣으면 그 내용을 받아와서 보여 줌 (refresh-minutes 마다 다시 받아옴)
+  # 예: https://gist.github.com/아이디/0123456789abcdef  (원본 주소 https://gist.githubusercontent.com/... 도 됨)
+  # 비우거나 받아오지 못하면: 마지막으로 받은 내용 → 아래 default
+  # 형식: 일반 줄 = 채팅, [title] = 화면 제목, [subtitle] = 부제목, # 으로 시작 = 메모, %day_text% = "2일차"
+  # 콘솔: gss notice (지금 공지 보기), gss notice reload (바로 다시 받아오기)
+  enabled: true
+  gist-url: ""
+  refresh-minutes: 10
+  delay-ticks: 20
+  default: |
+    &6&l      Group Survival V      
+    &7              %day_text%
+     
+    &c금지 : 고의로 서버를 과부하시키는 행위(서버 테러), 템 다 잃었다고 뭐라 하는 행위
+    &a금지 X : 동맹, 배신, 금지된 행위 외 전부 (약탈, 집 털기, 집 테러 등 전부 가능하나 &c&l선은 넘지 마셈&a)
+     
+    &c제한 : 오버월드 좌표, 이름표, 명령어, 채팅에 도전과제 표시
+    &e채팅은 근처(내 청크에서 3청크 이내) 사람에게만 보임
+    &e표지판은 0,0 근처에서만 쓸 수 있음
+    &cBut, 채팅·표지판으로 이상한거 쓰지 마셈
+     
+    &f전투 중(피해를 주거나 받은 뒤 30초 이내)에 나가면 그 자리에 잠든 몸이 남음 &7(약탈·처치 가능)
+    &f0,0 은 안전지역 (PVP 불가) &7· &f고정 엔더상자 있음
+    &f/강화 &7또는 &f웅크린 채 F &7→ 체력·성급함·포화 강화 &7· &f/nv &7야간투시 &7· &f/hs &7성급함
+    &f겉날개는 3일차에 해금
+     
+    [title] &6&lGroup Survival V
+    [subtitle] &e%day_text%
+
 vault:
   # 시련의 회당 금고(일반·불길한)를 연 뒤 이 시간(분)이 지나면 같은 금고를 다시 열 수 있음 (바닐라는 한 번만)
   enabled: true
@@ -343,8 +375,11 @@ exhaustion:
 border-logs:
   # 월드보더 안(설정된 단계 중 가장 큰 단계 기준)에서 실제로 생성된 원목 종류를 기록 (청크가 처음 로드될 때)
   # Chunky 로 미리 생성하면 전체가 기록됨. 콘솔에서 "gss logs" 로 확인
-  # 강화 재료에 "#border_logs": 개수  를 쓰면 기록된 원목 종류마다 그 개수가 필요 (보더 단계를 늘리면 범위도 늘어남)
+  # 강화 재료에 "#border_logs": 개수  를 쓰면 기록된 원목 종류마다 그 개수가 필요
+  # 원목·유황 등 "보더 안에 있는지" 조건은 base-stage 단계 보더 안을 기준으로 판단하고,
+  # 보더가 그보다 넓어지면 넓어진 보더까지 포함해서 판단 (그 단계를 이미 깬 사람은 상관없음)
   enabled: true
+  base-stage: 3
 
 group-log:
   # 3명 이상이 오래 함께 있으면 로그만 남김 (패널티 없음) → logs/시스템/과밀.log
