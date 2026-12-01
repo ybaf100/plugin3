@@ -336,7 +336,7 @@ join-notice:
   # 형식: 일반 줄 = 채팅, [title] = 화면 제목, [subtitle] = 부제목, # 으로 시작 = 메모, %day_text% = "2일차"
   # 콘솔: gss notice (지금 공지 보기), gss notice reload (바로 다시 받아오기)
   enabled: true
-  gist-url: ""
+  gist-url: "https://gist.github.com/ybaf100/36effef43699a5f855b787eb85239e6a"
   refresh-minutes: 10
   delay-ticks: 20
   default: |

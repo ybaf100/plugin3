@@ -316,6 +316,13 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             getLogger().info("일차 일정: 2일차 2026-12-07 00:00, 3일차 2026-12-08 00:00 으로 정했습니다");
             changed = true;
         }
+        // 접속 공지 Gist 주소가 비어 있으면 기본 Gist 로
+        String gist = config.getString("join-notice.gist-url", "");
+        if (config.isSet("join-notice.gist-url") && (gist == null || gist.isBlank())) {
+            config.set("join-notice.gist-url", "https://gist.github.com/ybaf100/36effef43699a5f855b787eb85239e6a");
+            getLogger().info("접속 공지 Gist 주소를 기본값으로 정했습니다 (join-notice.gist-url)");
+            changed = true;
+        }
         // 예전 기본값 (1일차 경험치 2배) → 1배 (기본값은 배율 변화 없음)
         java.util.List<java.util.Map<?, ?>> days = config.getMapList("schedule.days");
         if (days.size() == 3 && days.get(0).get("xp-multiplier") instanceof Number first && first.doubleValue() == 2.0

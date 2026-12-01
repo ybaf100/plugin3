@@ -537,7 +537,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `saturation-upgrade.advancements` | `[minecraft:husbandry/balanced_diet]` | 해금 도전과제 조건 |
 | `border-logs.enabled` | `true` | 월드보더 안 원목 기록 |
 | `border-logs.base-stage` | `3` | "보더 안에 있는지" 판단 기준 단계 (보더가 더 넓어지면 함께 넓어짐) |
-| `join-notice.gist-url` | `""` | 접속 공지 Gist 주소 (비우면 `join-notice.default`) |
+| `join-notice.gist-url` | `https://gist.github.com/ybaf100/36effef43699a5f855b787eb85239e6a` | 접속 공지 Gist 주소 (비어 있으면 켤 때 이 주소로 채움) |
 | `join-notice.refresh-minutes` | `10` | Gist 를 다시 받아오는 간격 (분) |
 | `offline-body.enabled` | `true` | 교전 중 로그아웃 시 잠든 몸 |
 | `offline-body.combat-seconds` | `30` | 플레이어끼리 피해를 주고받은 뒤 이 시간 안에 나가면 교전 중 |
