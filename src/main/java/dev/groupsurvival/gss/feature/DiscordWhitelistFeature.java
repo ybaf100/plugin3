@@ -55,6 +55,9 @@ public final class DiscordWhitelistFeature {
     private volatile boolean deleteMessages;
     private volatile long replyDeleteSeconds;
     private volatile boolean successReply;
+    private volatile String startMessage = "";
+    /** 서버가 켜진 뒤 시작 안내를 이미 보냈는지 (다시 연결·reload 때는 또 보내지 않음) */
+    private volatile boolean announced;
     private volatile String apiBase = "";
     private volatile String gatewayUrl = "";
     /** 연결 세대: 다시 불러오거나 다시 연결하면 늘어남 → 예전 연결의 콜백은 무시 */
@@ -96,6 +99,7 @@ public final class DiscordWhitelistFeature {
         deleteMessages = c.getBoolean("delete-messages", false);
         replyDeleteSeconds = Math.max(0, c.getLong("reply-delete-seconds", 0));
         successReply = c.getBoolean("success-reply", false);
+        startMessage = c.getString("start-message", "플레이어 닉네임 적으면 화이트리스트 등록됨").trim();
         apiBase = c.getString("api-base", "https://discord.com/api/v10");
         gatewayUrl = c.getString("gateway-url", "wss://gateway.discord.gg/?v=10&encoding=json");
     }
@@ -299,6 +303,10 @@ public final class DiscordWhitelistFeature {
             lastProblem = "";
             plugin.getLogger().info("디스코드 봇 연결됨: " + botName + " (채널 " + channelId + ")");
             checkChannel();
+            if (!announced && !startMessage.isEmpty()) {
+                announced = true;
+                post(startMessage, null);
+            }
             return;
         }
         if (!type.equals("MESSAGE_CREATE")) return;
@@ -439,21 +447,30 @@ public final class DiscordWhitelistFeature {
 
     /** 채널에 "@사용자 내용" 답장 (닉네임은 적지 않음), reply-delete-seconds 뒤 지움 */
     private void reply(String userId, String text) {
+        post("<@" + userId + "> " + text, userId);
+    }
+
+    /** 채널에 글 쓰기. mentionUser 만 멘션 허용 (null 이면 아무도 멘션 안 됨: @everyone 등 막음) */
+    private void post(String content, String mentionUser) {
         JsonObject body = new JsonObject();
-        body.addProperty("content", "<@" + userId + "> " + text);
+        body.addProperty("content", content);
         JsonObject mentions = new JsonObject();
-        JsonArray users = new JsonArray();
-        users.add(userId);
-        mentions.add("users", users);
+        mentions.add("parse", new JsonArray());
+        if (mentionUser != null) {
+            JsonArray users = new JsonArray();
+            users.add(mentionUser);
+            mentions.add("users", users);
+        }
         body.add("allowed_mentions", mentions);
+        boolean isReply = mentionUser != null;
         HttpRequest req = request("/channels/" + channelId + "/messages").header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build();
         http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenAccept(r -> {
             if (r.statusCode() / 100 != 2) {
-                problem("답장 실패 HTTP " + r.statusCode() + " " + r.body() + " (봇에게 이 채널의 메시지 보내기 권한이 있는지 확인)", true);
+                problem((isReply ? "답장" : "시작 안내") + " 실패 HTTP " + r.statusCode() + " " + r.body() + " (봇에게 이 채널의 메시지 보내기 권한이 있는지 확인)", true);
                 return;
             }
-            if (replyDeleteSeconds <= 0) return;
+            if (!isReply || replyDeleteSeconds <= 0) return;
             try {
                 String id = JsonParser.parseString(r.body()).getAsJsonObject().get("id").getAsString();
                 timer.schedule(() -> deleteMessage(id), replyDeleteSeconds, TimeUnit.SECONDS);
