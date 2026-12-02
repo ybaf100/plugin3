@@ -56,8 +56,11 @@ public final class DiscordWhitelistFeature {
     private volatile long replyDeleteSeconds;
     private volatile boolean successReply;
     private volatile String startMessage = "";
-    /** 서버가 켜진 뒤 시작 안내를 이미 보냈는지 (다시 연결·reload 때는 또 보내지 않음) */
-    private volatile boolean announced;
+    private volatile long startMessageMinutes = 60;
+    /** 오픈 시각 (server-state.open-at, 한국시간). 이 시각 start-message-minutes 분 전에 안내를 한 번 보냄 */
+    private volatile java.time.ZonedDateTime openAt;
+    /** 안내를 이미 보낸 오픈 시각 (discord-links.yml 에 저장 → 재시작해도 다시 안 보냄, 오픈 시각을 바꾸면 다시 보냄) */
+    private volatile String announcedFor = "";
     private volatile String apiBase = "";
     private volatile String gatewayUrl = "";
     /** 연결 세대: 다시 불러오거나 다시 연결하면 늘어남 → 예전 연결의 콜백은 무시 */
@@ -88,6 +91,25 @@ public final class DiscordWhitelistFeature {
         this.linksFile = new File(plugin.getDataFolder(), "discord-links.yml");
         loadLinks();
         configure(plugin.getConfig().getConfigurationSection("discord"));
+        timer.scheduleAtFixedRate(this::checkOpenNotice, 30, 30, TimeUnit.SECONDS);
+    }
+
+    /** 오픈 start-message-minutes 분 전 ~ 오픈 사이에 (아직 안 보냈으면) 채널에 안내를 한 번 보냄 */
+    private synchronized void checkOpenNotice() {
+        try {
+            java.time.ZonedDateTime open = openAt;
+            if (!ready || open == null || startMessage.isEmpty()) return;
+            String key = open.toLocalDateTime().toString();
+            if (key.equals(announcedFor)) return;
+            java.time.ZonedDateTime now = java.time.ZonedDateTime.now(open.getZone());
+            if (now.isBefore(open.minusMinutes(startMessageMinutes)) || !now.isBefore(open)) return; // 아직 이르거나 이미 오픈함
+            announcedFor = key;
+            saveLinks();
+            post(startMessage, null);
+            plugin.getLogger().info("디스코드 봇: 오픈 전 화이트리스트 안내를 보냈습니다");
+        } catch (RuntimeException e) {
+            plugin.getLogger().warning("디스코드 봇: 오픈 안내 오류 " + e);
+        }
     }
 
     private void configure(ConfigurationSection c) {
@@ -100,6 +122,17 @@ public final class DiscordWhitelistFeature {
         replyDeleteSeconds = Math.max(0, c.getLong("reply-delete-seconds", 0));
         successReply = c.getBoolean("success-reply", false);
         startMessage = c.getString("start-message", "플레이어 닉네임 적으면 화이트리스트 등록됨").trim();
+        startMessageMinutes = Math.max(0, c.getLong("start-message-minutes-before", 60));
+        openAt = null;
+        String raw = plugin.getConfig().getString("server-state.open-at", "");
+        if (raw != null && !raw.isBlank()) {
+            try {
+                openAt = java.time.LocalDateTime.parse(raw.trim(), java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                        .atZone(java.time.ZoneId.of("Asia/Seoul"));
+            } catch (java.time.format.DateTimeParseException ignored) {
+                // 형식 오류는 ServerStateFeature 가 알려 줌
+            }
+        }
         apiBase = c.getString("api-base", "https://discord.com/api/v10");
         gatewayUrl = c.getString("gateway-url", "wss://gateway.discord.gg/?v=10&encoding=json");
     }
@@ -303,10 +336,7 @@ public final class DiscordWhitelistFeature {
             lastProblem = "";
             plugin.getLogger().info("디스코드 봇 연결됨: " + botName + " (채널 " + channelId + ")");
             checkChannel();
-            if (!announced && !startMessage.isEmpty()) {
-                announced = true;
-                post(startMessage, null);
-            }
+            checkOpenNotice();
             return;
         }
         if (!type.equals("MESSAGE_CREATE")) return;
@@ -485,6 +515,7 @@ public final class DiscordWhitelistFeature {
     private void loadLinks() {
         if (!linksFile.exists()) return;
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(linksFile);
+        announcedFor = yaml.getString("open-notice-sent-for", "");
         var section = yaml.getConfigurationSection("links");
         if (section == null) return;
         for (String key : section.getKeys(false)) {
@@ -502,6 +533,7 @@ public final class DiscordWhitelistFeature {
 
     private void saveLinks() {
         YamlConfiguration yaml = new YamlConfiguration();
+        if (!announcedFor.isEmpty()) yaml.set("open-notice-sent-for", announcedFor);
         for (Map.Entry<String, String> e : links.entrySet()) {
             yaml.set("links." + e.getKey() + ".name", e.getValue());
             UUID id = linkIds.get(e.getKey());
