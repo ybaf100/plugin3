@@ -41,6 +41,12 @@ public final class WorldBorderFeature {
     private final long expandTicks;
     private final File dataFile;
     private final YamlConfiguration data;
+    /** 보더가 넓어질 때 (이전 단계 크기, 새 크기) */
+    private java.util.function.BiConsumer<Double, Double> onExpand = (from, to) -> { };
+
+    public void setOnExpand(java.util.function.BiConsumer<Double, Double> listener) {
+        this.onExpand = listener;
+    }
 
     public WorldBorderFeature(JavaPlugin plugin, FileLog log, ScheduleFeature schedule) {
         this.plugin = plugin;
@@ -89,7 +95,7 @@ public final class WorldBorderFeature {
         }
         check();
         // 20초마다 시각 확인
-        plugin.getServer().getScheduler().runTaskTimer(plugin, this::check, 20L * 20, 20L * 20);
+        plugin.getServer().getScheduler().runTaskTimer(plugin, () -> check(), 20L * 20, 20L * 20);
     }
 
     private World overworld() {
@@ -123,6 +129,10 @@ public final class WorldBorderFeature {
     }
 
     private void check() {
+        check(expandTicks);
+    }
+
+    private void check(long expandTicks) {
         World world = overworld();
         Stage target = targetStage();
         if (world == null || target == null) return;
@@ -141,6 +151,8 @@ public final class WorldBorderFeature {
         if (target.number() <= applied) return; // 이미 적용됨 (줄어들지 않음)
 
         double from = border.getSize();
+        double previousStageSize = from;
+        for (Stage stage : stages) if (stage.number() == applied) previousStageSize = stage.size();
         border.setCenter(centerX, centerZ);
         if (expandTicks > 0) border.changeSize(target.size(), expandTicks);
         else border.setSize(target.size());
@@ -152,6 +164,43 @@ public final class WorldBorderFeature {
                         + (expandTicks > 0 ? " (" + duration + "에 걸쳐)" : ""), NamedTextColor.YELLOW)));
         log.write("시스템/월드보더.log", "[" + now() + "] " + target.number() + "단계로 확장 시작 ("
                 + format(from) + " -> " + format(target.size()) + ", " + duration + ")");
+        onExpand.accept(previousStageSize, target.size());
+    }
+
+    /**
+     * 콘솔 gss border expand: 정해진 단계보다 더 넓히기. config.yml 의 world-border.stages 에 새 단계(지금 시각)를 추가하고 바로 넓힘.
+     * 원목·유황 등 "보더 안에 있는지" 조건과 소진 재료 복구도 넓어진 보더 기준으로 다시 판단됨.
+     */
+    public void expand(double size, Double minutes, java.util.function.Consumer<String> out) {
+        double largest = 0;
+        for (Stage stage : stages) largest = Math.max(largest, stage.size());
+        if (size <= largest) {
+            out.accept("[GSS] 새 크기는 지금 정해진 가장 큰 단계(" + format(largest) + ")보다 커야 합니다.");
+            return;
+        }
+        if (size > 59_999_968) {
+            out.accept("[GSS] 너무 큽니다 (최대 59999968).");
+            return;
+        }
+        ZonedDateTime now = ZonedDateTime.now(KOREA).withSecond(0).withNano(0);
+        int number = stages.isEmpty() ? 1 : stages.get(stages.size() - 1).number() + 1;
+        stages.add(new Stage(number, size, now));
+        // config.yml 에도 저장 (재시작해도 유지)
+        List<Map<String, Object>> list = new ArrayList<>();
+        for (Map<?, ?> raw : plugin.getConfig().getMapList("world-border.stages")) {
+            Map<String, Object> copy = new java.util.LinkedHashMap<>();
+            raw.forEach((k, v) -> copy.put(String.valueOf(k), v));
+            list.add(copy);
+        }
+        Map<String, Object> added = new java.util.LinkedHashMap<>();
+        added.put("size", (int) Math.round(size));
+        added.put("at", now.format(FORMAT));
+        list.add(added);
+        plugin.getConfig().set("world-border.stages", list);
+        plugin.saveConfig();
+        long ticks = minutes == null ? expandTicks : Math.max(0, Math.round(minutes * 60 * 20));
+        out.accept("[GSS] " + number + "단계 추가: " + format(size) + " (config.yml 에 저장됨), " + duration(ticks) + "에 걸쳐 넓힙니다");
+        check(ticks);
     }
 
     private void save(int stage) {

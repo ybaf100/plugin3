@@ -85,9 +85,26 @@ public final class GroupSurvivalSystem extends JavaPlugin {
 
         ScheduleFeature schedule = new ScheduleFeature(this, fileLog, elytra);
         register(schedule);
+        dev.groupsurvival.gss.upgrade.Exhaustion.setReporter(message -> {
+            getLogger().info(message);
+            fileLog.write("시스템/소진.log", dev.groupsurvival.gss.util.FileLog.line(message));
+        });
         WorldBorderFeature border = null;
         if (getConfig().getBoolean("world-border.enabled", true)) {
             border = new WorldBorderFeature(this, fileLog, schedule);
+            {
+                border.setOnExpand((from, to) -> {
+                    if (borderLogs != null) borderLogs.extendRange(to);
+                    // 원목·유황 조건은 judgeHalf 로 바로 넓어진 보더 기준. 소진 재료는 새 지역에서 출처 구조물이 발견됐는지 확인
+                    getServer().getScheduler().runTaskLater(this, () -> {
+                        dev.groupsurvival.gss.upgrade.Exhaustion.recheck("월드보더 확장");
+                        for (String line : dev.groupsurvival.gss.upgrade.Exhaustion.pendingReport()) {
+                            getLogger().info(line);
+                            fileLog.write("시스템/소진.log", dev.groupsurvival.gss.util.FileLog.line(line));
+                        }
+                    }, 20L);
+                });
+            }
             border.start();
             WorldBorderFeature currentBorder = border;
             BorderLogFeature.setCurrentSize(() -> {

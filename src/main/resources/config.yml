@@ -394,11 +394,24 @@ vault:
 
 exhaustion:
   # 맵에서 다 떨어진 강화 재료 (콘솔 gss exhausted add|remove|list 로 바뀜). 각 강화의 alternatives 대체 재료로 바뀜
-  # 자동 감지는 다음 업데이트 예정
+  # 자동 감지는 다음 업데이트 예정 (보더를 넓혔을 때 다시 생겼는지는 아래 sources 로 자동 확인)
   items: []
   # 앞 재료가 소진되면 뒤 재료도 소진된 것으로 봄 (만드는 데 필요할 때)
   linked:
     CONDUIT: HEART_OF_THE_SEA
+  # 재료가 나오는 구조물 (끝이 * 면 이름이 그걸로 시작하는 구조물 전부).
+  # 소진 처리한 뒤 월드보더가 넓어져(gss border expand 등) 새 지역에서 이 구조물이 생성되면 자동으로 소진 해제 → 원래 재료로 돌아감
+  # 여기 없는 재료는 자동 확인이 안 되므로 직접 확인 후 gss exhausted remove
+  sources:
+    HEART_OF_THE_SEA: [buried_treasure]
+    SPONGE: [monument]
+    VEX_ARMOR_TRIM_SMITHING_TEMPLATE: [mansion]
+    ECHO_SHARD: [ancient_city]
+    SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: [ancient_city]
+    MUSIC_DISC_RELIC: [trail_ruins]
+    MUSIC_DISC_BOUNCE: [mineshaft, mineshaft_mesa]
+    ABANDONED_CAMP_MAP: ["abandoned_camp_*"]
+    "#distinct_sherds": [trail_ruins, desert_pyramid, "ocean_ruin_*"]
 
 border-logs:
   # 월드보더 안(설정된 단계 중 가장 큰 단계 기준)에서 실제로 생성된 원목 종류를 기록 (청크가 처음 로드될 때)

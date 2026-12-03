@@ -81,19 +81,33 @@ public final class GssCommand implements CommandExecutor {
             }
             case "border" -> {
                 if (border == null) sender.sendMessage("[GSS] 월드보더 기능이 꺼져 있습니다.");
-                else border.status().forEach(sender::sendMessage);
+                else if (args.length >= 2 && args[1].equalsIgnoreCase("expand")) {
+                    if (args.length < 3) {
+                        sender.sendMessage("사용법: gss border expand <크기> [분]  (예: gss border expand 12500 10 → 12500×12500 으로 10분에 걸쳐)");
+                        return true;
+                    }
+                    try {
+                        double size = Double.parseDouble(args[2]);
+                        Double minutes = args.length >= 4 ? Double.parseDouble(args[3]) : null;
+                        border.expand(size, minutes, sender::sendMessage);
+                        sender.sendMessage("[GSS] 원목·유황 등 \"보더 안에 있는지\" 조건은 넓어진 보더 기준으로 바로 다시 판단됩니다 (이미 그 단계를 깬 사람은 상관없음).");
+                        sender.sendMessage("[GSS] 새 지역은 Chunky 로 미리 생성하세요 (예: chunky radius " + Math.round(size / 2) + " → chunky start). 생성되면 원목·구조물이 기록되고 소진 재료가 자동으로 다시 확인됩니다.");
+                    } catch (NumberFormatException e) {
+                        sender.sendMessage("[GSS] 숫자를 입력하세요: gss border expand <크기> [분]");
+                    }
+                } else border.status().forEach(sender::sendMessage);
             }
             default -> {
                 sender.sendMessage("사용법: gss elytra <on|off|status>");
                 sender.sendMessage("        gss health <플레이어> [하트]");
                 sender.sendMessage("        gss haste <플레이어> [0|1|2]");
                 sender.sendMessage("        gss saturation <플레이어> [0|1]");
-                sender.sendMessage("        gss border  (월드보더 단계 확인)");
+                sender.sendMessage("        gss border [expand <크기> [분]]  (월드보더 단계 확인 / 정해진 단계보다 더 넓히기)");
                 sender.sendMessage("        gss maintenance <on [이유]|off>  (점검 모드)");
                 sender.sendMessage("        gss state  (서버 상태 확인)");
                 sender.sendMessage("        gss discord [reload|unlink <닉네임|디스코드ID>]  (디스코드 봇 상태 / 설정 다시 읽기 / 연결 해제)");
                 sender.sendMessage("        gss notice [reload]  (접속 공지 보기 / Gist 에서 다시 받아오기)");
-                sender.sendMessage("        gss exhausted <add|remove|list> [재료]  (맵에서 다 떨어진 강화 재료 → 대체 재료)");
+                sender.sendMessage("        gss exhausted <add|remove|list|recheck> [재료]  (맵에서 다 떨어진 강화 재료 → 대체 재료)");
                 sender.sendMessage("        gss logs [scan]  (월드보더 안에서 발견된 원목 종류 / 이미 생성된 청크 검사)");
             }
         }
@@ -121,6 +135,12 @@ public final class GssCommand implements CommandExecutor {
                 sender.sendMessage("[GSS] " + key + (sub.equals("add") ? (changed ? " 소진 처리 → 이제 대체 재료가 필요합니다" : " 는 이미 소진 처리됨")
                         : (changed ? " 소진 해제 → 원래 재료로 돌아갑니다" : " 는 소진 처리되어 있지 않음")));
                 if (changed) sender.sendMessage("  (그 재료를 이미 넣어 둔 플레이어의 넣은 양은 대체 재료로 옮겨지지 않습니다)");
+            }
+            case "recheck" -> {
+                java.util.List<String> restored = dev.groupsurvival.gss.upgrade.Exhaustion.recheck("콘솔 gss exhausted recheck");
+                if (restored.isEmpty()) sender.sendMessage("[GSS] 새로 복구된 소진 재료가 없습니다.");
+                else restored.forEach(sender::sendMessage);
+                dev.groupsurvival.gss.upgrade.Exhaustion.pendingReport().forEach(sender::sendMessage);
             }
             default -> {
                 java.util.List<String> list = dev.groupsurvival.gss.upgrade.Exhaustion.list();

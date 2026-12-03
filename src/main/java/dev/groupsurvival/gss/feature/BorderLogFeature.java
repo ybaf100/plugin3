@@ -27,6 +27,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - 범위: 설정된 월드보더 단계 중 가장 큰 단계 (보더 단계를 더 추가하면 범위도 넓어짐)
  * - 청크가 처음 로드될 때 한 번 검사 (Chunky 로 미리 생성하면 전체가 기록됨). 구조물의 원목도 포함
  * - 강화 재료에 "#border_logs: 개수" 를 쓰면, 기록된 원목 종류마다 그 개수가 필요한 재료가 됨 (새로 발견되면 바로 추가)
+ * - 소진 재료의 출처 구조물(묻힌 보물, 바다 유적 등, exhaustion.sources)도 위치를 기록 → 보더가 넓어져 새 지역에서 발견되면 소진 재료가 복구됨
  * 기록: plugins/GroupSurvivalSystem/border-logs.yml
  */
 public final class BorderLogFeature implements Listener {
@@ -47,7 +48,7 @@ public final class BorderLogFeature implements Listener {
         TRACKED = List.copyOf(all);
     }
 
-    private static final int SCAN_VERSION = 4; // 4: 가장 가까운 위치(거리)까지 기록 // 기록 대상이 늘면 올림 (이미 검사한 청크도 다시 검사)
+    private static final int SCAN_VERSION = 5; // 5: 소진 재료 출처 구조물 위치 기록 // 4: 가장 가까운 위치(거리)까지 기록 // 기록 대상이 늘면 올림 (이미 검사한 청크도 다시 검사)
     /** 지금까지 발견된 원목 (강화 재료에서 읽음) */
     private static final Set<Material> found = ConcurrentHashMap.newKeySet();
 
@@ -67,6 +68,38 @@ public final class BorderLogFeature implements Listener {
     /** 판단 범위(한 변) = max(기준 단계 크기, 지금 적용된 보더 단계 크기) */
     private static volatile double baseSize = 10000;
     private static volatile java.util.function.DoubleSupplier currentSize = () -> 0;
+
+    /** 출처 구조물 위치 (구조물 키 → "x,z" 가운데 좌표들) */
+    private static final Map<String, Set<String>> structures = new ConcurrentHashMap<>();
+    private static volatile double centerX, centerZ;
+    private static volatile boolean structuresChanged;
+
+    /** 이 구조물(키, 끝이 * 면 앞부분이 같은 것 전부)의 보더 중심에서의 거리들 (가로·세로 중 큰 쪽) */
+    public static List<Double> structureDistances(String pattern) {
+        List<Double> list = new ArrayList<>();
+        for (Map.Entry<String, Set<String>> e : structures.entrySet()) {
+            if (!matches(pattern, e.getKey())) continue;
+            for (String pos : e.getValue()) {
+                String[] p = pos.split(",");
+                try {
+                    list.add(Math.max(Math.abs(Double.parseDouble(p[0]) - centerX), Math.abs(Double.parseDouble(p[1]) - centerZ)));
+                } catch (RuntimeException ignored) {
+                    // 잘못된 기록
+                }
+            }
+        }
+        return list;
+    }
+
+    public static boolean matches(String pattern, String key) {
+        String p = pattern.toLowerCase(java.util.Locale.ROOT).replace("minecraft:", "");
+        return p.endsWith("*") ? key.startsWith(p.substring(0, p.length() - 1)) : key.equals(p);
+    }
+
+    /** 기준 단계 판단 범위의 절반 (보더가 넓어지기 전) */
+    public static double baseHalf() {
+        return baseSize / 2;
+    }
 
     /** 지금 판단 범위의 절반 (보더가 기준 단계보다 넓어지면 함께 넓어짐) */
     public static double judgeHalf() {
@@ -94,7 +127,7 @@ public final class BorderLogFeature implements Listener {
     private final JavaPlugin plugin;
     private final NamespacedKey scanKey;
     private final File file;
-    private final double minX, maxX, minZ, maxZ;
+    private double minX, maxX, minZ, maxZ;
     private final Map<Material, List<BlockData>> states = new EnumMap<>(Material.class);
     private final Map<Material, String> firstSeen = new EnumMap<>(Material.class);
     private long scanned;
@@ -118,6 +151,8 @@ public final class BorderLogFeature implements Listener {
         if (baseStage <= stageList.size() && stageList.get(baseStage - 1).get("size") instanceof Number n) base = n.doubleValue();
         baseSize = base;
         double cx = config.getDouble("world-border.center-x", 0), cz = config.getDouble("world-border.center-z", 0);
+        centerX = cx;
+        centerZ = cz;
         this.minX = cx - size / 2;
         this.maxX = cx + size / 2;
         this.minZ = cz - size / 2;
@@ -140,7 +175,21 @@ public final class BorderLogFeature implements Listener {
         // 기록은 모아서 저장 (Chunky 미리 생성 중 파일을 계속 쓰지 않게)
         plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             if (dirty) save();
+            if (structuresChanged) {
+                structuresChanged = false;
+                dev.groupsurvival.gss.upgrade.Exhaustion.recheck("새 지역에서 구조물 발견");
+            }
         }, 20L * 30, 20L * 30);
+    }
+
+    /** 월드보더를 더 넓혔을 때 기록 범위도 넓힘 (새 지역 청크가 로드되면 검사) */
+    public void extendRange(double size) {
+        if (size <= maxX - minX) return;
+        minX = centerX - size / 2;
+        maxX = centerX + size / 2;
+        minZ = centerZ - size / 2;
+        maxZ = centerZ + size / 2;
+        plugin.getLogger().info("원목·구조물 기록 범위를 " + (int) size + "×" + (int) size + " 로 넓혔습니다");
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -179,6 +228,16 @@ public final class BorderLogFeature implements Listener {
                     break;
                 }
             }
+        }
+        // 소진 재료의 출처 구조물 위치
+        for (org.bukkit.generator.structure.GeneratedStructure generated : chunk.getStructures()) {
+            var structureKey = io.papermc.paper.registry.RegistryAccess.registryAccess().getRegistry(io.papermc.paper.registry.RegistryKey.STRUCTURE).getKey(generated.getStructure());
+            if (structureKey == null) continue;
+            String key = structureKey.getKey();
+            if (!dev.groupsurvival.gss.upgrade.Exhaustion.isSource(key)) continue;
+            var box = generated.getBoundingBox();
+            String pos = (int) box.getCenterX() + "," + (int) box.getCenterZ();
+            if (structures.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet()).add(pos)) structuresChanged = true;
         }
         pdc.set(scanKey, PersistentDataType.INTEGER, SCAN_VERSION);
         scanned++;
@@ -267,6 +326,14 @@ public final class BorderLogFeature implements Listener {
         if (!file.exists()) return;
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(file);
         scanned = yaml.getLong("scanned-chunks", 0);
+        var structureSection = yaml.getConfigurationSection("structures");
+        if (structureSection != null) {
+            for (String key : structureSection.getKeys(false)) {
+                Set<String> set = ConcurrentHashMap.newKeySet();
+                set.addAll(structureSection.getStringList(key));
+                structures.put(key, set);
+            }
+        }
         var section = yaml.getConfigurationSection("found");
         if (section == null) return;
         for (String key : section.getKeys(false)) {
@@ -299,6 +366,7 @@ public final class BorderLogFeature implements Listener {
     public void save() {
         YamlConfiguration yaml = new YamlConfiguration();
         yaml.set("scanned-chunks", scanned);
+        for (Map.Entry<String, Set<String>> e : structures.entrySet()) yaml.set("structures." + e.getKey(), new ArrayList<>(e.getValue()));
         for (Material block : TRACKED) {
             if (!found.contains(block)) continue;
             yaml.set("found." + block.name() + ".first", firstSeen.getOrDefault(block, ""));
