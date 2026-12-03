@@ -219,8 +219,11 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 
 | 단계 | 재료 |
 |---|---|
-| 해금 → I | 철 주괴, 금 주괴, 다이아몬드, 청금석, 레드스톤 가루, 석탄, 구리 주괴, 자수정 조각 각 64 |
-| I → II | 회복 나침반 1, 자석석 1, 엔더 드래곤 머리 1 |
+| 해금 → I | 철 주괴·구리 주괴·석탄·레드스톤 가루·청금석 각 64, 금 주괴 32, 다이아몬드 8, 자수정 조각 32, 심층암 조약돌 64 |
+| I → II | 네더라이트 곡괭이 1, 고대 잔해 4, 효율 V 마법이 부여된 책 1 (V 이상만), 자석석 1 |
+
+- 해금은 1일차, II는 2~3일차를 목표로 맞췄습니다. 맵에서 다 떨어지는 재료(메아리 조각이 드는 회복 나침반 등)와 체력 강화와 겹치는 재료(드래곤 머리)는 쓰지 않습니다.
+- 서버 config 의 성급함 재료표가 예전 기본값 그대로이면 켤 때 새 재료표로 바뀝니다 (직접 고친 표는 그대로).
 
 #### 포화 강화
 - 해금 한 번으로 **영구 포화**를 얻습니다. 죽어도 다시 지급되고, 창의 버튼으로 켜고 끌 수 있습니다.
@@ -581,7 +584,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `lunar.enabled` | `true` | Lunar 모드 제한 |
 | `lunar.disabled-options` | 위 표 | `"Mod이름.옵션"` 형식 (Apollo `ModXxx` 클래스 기준) |
 
-**강화 재료 키**: 아이템 이름(예: `DIAMOND`, `GOLDEN_APPLE`) 또는 그룹 `#concrete`(아무 색 콘크리트), `#cooked_meat`(구운 고기·생선, 날것 불가), `#border_logs`(월드보더 안에서 발견된 원목 종류마다 그 개수), `#distinct_sherds`(서로 다른 도자기 조각 N종), `아이템@마법`(예: `ENCHANTED_BOOK@channeling`), `아이템?블록`(월드보더 안에서 그 블록이 발견됐을 때만 요구, 예: `POPLAR_LOG?poplar_log`), `아이템?!블록`(발견되지 않았을 때만 요구 = 대체 재료, `&`로 여러 조건, 예: `DRIPSTONE_BLOCK?!sulfur&dripstone_block`). 조건 블록은 원목 10종, `SULFUR`(유황 동굴), `DRIPSTONE_BLOCK`(점적석 동굴), `MOSS_BLOCK`(무성한 동굴). 한 단계에 재료는 최대 18종류입니다.
+**강화 재료 키**: 아이템 이름(예: `DIAMOND`, `GOLDEN_APPLE`) 또는 그룹 `#concrete`(아무 색 콘크리트), `#cooked_meat`(구운 고기·생선, 날것 불가), `#border_logs`(월드보더 안에서 발견된 원목 종류마다 그 개수), `#distinct_sherds`(서로 다른 도자기 조각 N종), `아이템@마법`(예: `ENCHANTED_BOOK@channeling`), `아이템@마법:레벨`(그 레벨 이상, 예: `ENCHANTED_BOOK@efficiency:5`), `아이템?블록`(월드보더 안에서 그 블록이 발견됐을 때만 요구, 예: `POPLAR_LOG?poplar_log`), `아이템?!블록`(발견되지 않았을 때만 요구 = 대체 재료, `&`로 여러 조건, 예: `DRIPSTONE_BLOCK?!sulfur&dripstone_block`). 조건 블록은 원목 10종, `SULFUR`(유황 동굴), `DRIPSTONE_BLOCK`(점적석 동굴), `MOSS_BLOCK`(무성한 동굴). 한 단계에 재료는 최대 18종류입니다.
 
 플러그인을 업데이트해도 직접 고친 재료표는 그대로 둡니다. 재료표가 예전 기본값 그대로이면 새 기본 재료표로 바뀝니다.
 

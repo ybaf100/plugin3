@@ -19,6 +19,7 @@ import org.bukkit.inventory.meta.EnchantmentStorageMeta;
  *   #border_logs      = 월드보더(가장 큰 단계) 안에서 발견된 원목 종류마다 이 개수 (UpgradeTrack 에서 원목별 재료로 펼침)
  *   #distinct_sherds  = 서로 다른 도자기 조각 N종 (종류마다 1개, 같은 종류는 한 번만)
  *   아이템@마법        = 그 마법이 부여된 아이템 (예: ENCHANTED_BOOK@channeling = 뇌우 마법이 부여된 책)
+ *   아이템@마법:레벨   = 그 레벨 이상 (예: ENCHANTED_BOOK@efficiency:5 = 효율 V 마법이 부여된 책)
  *   아이템?블록        = 월드보더 안에서 그 블록이 발견됐을 때만 요구 (예: POPLAR_LOG?poplar_log = 포플러가 있을 때만 포플러 원목)
  *   아이템?!블록       = 그 블록이 발견되지 않았을 때만 요구 (대체 재료). & 로 여러 조건을 묶음
  *                        (예: DRIPSTONE_BLOCK?!sulfur&dripstone_block = 유황 동굴이 없고 점적석 동굴이 있을 때)
@@ -115,16 +116,39 @@ public record Requirement(String key, Material icon, int amount, Component name,
         if (at > 0) {
             Material material = material(key.substring(0, at), rawKey);
             String enchantName = key.substring(at + 1).trim().toLowerCase(Locale.ROOT);
+            int level = 1;
+            java.util.regex.Matcher lv = java.util.regex.Pattern.compile("^(.+):(\\d+)$").matcher(enchantName);
+            if (lv.matches()) {
+                level = Math.max(1, Integer.parseInt(lv.group(2)));
+                enchantName = lv.group(1);
+            }
             NamespacedKey enchantKey = NamespacedKey.fromString(enchantName.contains(":") ? enchantName : "minecraft:" + enchantName);
             Enchantment enchantment = enchantKey == null ? null : io.papermc.paper.registry.RegistryAccess.registryAccess().getRegistry(io.papermc.paper.registry.RegistryKey.ENCHANTMENT).get(enchantKey);
             if (enchantment == null) throw new IllegalArgumentException("알 수 없는 마법: " + rawKey);
+            Component enchantText = level > 1 ? enchantment.description().append(Component.text(" " + roman(level))) : enchantment.description();
             Component name = material == Material.ENCHANTED_BOOK
-                    ? enchantment.description().append(Component.text(" 마법이 부여된 책"))
-                    : enchantment.description().append(Component.text(" 마법이 부여된 ")).append(Component.translatable(material.translationKey()));
-            return new Requirement(material.name() + "@" + enchantKey.getKey(), material, amount, name, false, enchantment);
+                    ? enchantText.append(Component.text(" 마법이 부여된 책"))
+                    : enchantText.append(Component.text(" 마법이 부여된 ")).append(Component.translatable(material.translationKey()));
+            return new Requirement(material.name() + "@" + enchantKey.getKey() + (level > 1 ? ":" + level : ""), material, amount, name, false, enchantment);
         }
         Material material = material(key, rawKey);
         return new Requirement(material.name(), material, amount, Component.translatable(material.translationKey()));
+    }
+
+    private static String roman(int n) {
+        String[] r = {"", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"};
+        return n < r.length ? r[n] : String.valueOf(n);
+    }
+
+    /** 마법 재료의 최소 레벨 (key 끝의 :레벨, 없으면 1) */
+    public int enchantLevel() {
+        int colon = key.lastIndexOf(':');
+        if (enchantment == null || colon < 0) return 1;
+        try {
+            return Integer.parseInt(key.substring(colon + 1));
+        } catch (NumberFormatException e) {
+            return 1;
+        }
     }
 
     private static Material material(String name, String rawKey) {
@@ -140,8 +164,9 @@ public record Requirement(String key, Material icon, int amount, Component name,
         Material material = stack.getType();
         if (enchantment != null) {
             if (material != icon) return false;
-            if (stack.getItemMeta() instanceof EnchantmentStorageMeta stored && stored.hasStoredEnchant(enchantment)) return true;
-            return stack.containsEnchantment(enchantment);
+            int level = enchantLevel();
+            if (stack.getItemMeta() instanceof EnchantmentStorageMeta stored && stored.getStoredEnchantLevel(enchantment) >= level) return true;
+            return stack.getEnchantmentLevel(enchantment) >= level;
         }
         return switch (key) {
             case "#concrete" -> material.name().endsWith("_CONCRETE");

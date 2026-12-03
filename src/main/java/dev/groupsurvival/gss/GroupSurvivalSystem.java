@@ -210,6 +210,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         java.util.List<String> added = new java.util.ArrayList<>();
         boolean migrated = migrateOldHealthSteps(config);
         migrated |= migrateDaySchedule(config);
+        migrated |= migrateOldHasteSteps(config);
         // 처음부터 있던 재료표만 "사용자가 정한 표"로 봄 (없던 표는 통째로 새로 넣음)
         java.util.Set<String> existing = new java.util.HashSet<>();
         for (String key : defaults.getKeys(true)) {
@@ -276,6 +277,16 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (!original && !exploration && !beforeAlternatives) return false;
         config.set("health-upgrade.steps", null); // 아래에서 새 기본 재료표가 통째로 들어감
         getLogger().info("체력 강화 재료표가 예전 기본값이라 새 재료표로 바꿨습니다 (직접 고친 재료표는 바꾸지 않음)");
+        return true;
+    }
+
+    /** 성급함 재료표가 예전 기본값(다이아 64개, 회복 나침반·드래곤 머리) 그대로이면 새 기본 재료표로 바꿈 */
+    private boolean migrateOldHasteSteps(org.bukkit.configuration.file.FileConfiguration config) {
+        String p = "haste-upgrade.steps.";
+        if (config.getInt(p + "0.DIAMOND") != 64 || config.getInt(p + "1.RECOVERY_COMPASS") != 1
+                || config.getInt(p + "1.DRAGON_HEAD") != 1) return false;
+        config.set("haste-upgrade.steps", null); // 아래에서 새 기본 재료표가 통째로 들어감
+        getLogger().info("성급함 강화 재료표가 예전 기본값이라 새 재료표로 바꿨습니다 (직접 고친 재료표는 바꾸지 않음)");
         return true;
     }
 

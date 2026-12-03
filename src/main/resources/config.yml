@@ -225,6 +225,7 @@ upgrade-ready-bar:
 #    #border_logs = 월드보더 내에서 얻을 수 있는 모든 원목: 월드보더 안에서 발견된 원목 종류 + 네더 자루 2종, 종류마다 이 개수
 #    #distinct_sherds = 서로 다른 도자기 조각 N종 (종류마다 1개)
 #    아이템@마법 = 그 마법이 부여된 아이템 (예: "ENCHANTED_BOOK@channeling" = 뇌우 마법이 부여된 책)
+#    아이템@마법:레벨 = 그 레벨 이상 (예: "ENCHANTED_BOOK@efficiency:5" = 효율 V 마법이 부여된 책)
 #    아이템?블록 = 월드보더 안에서 그 블록이 발견됐을 때만 요구 (예: "POPLAR_LOG?poplar_log")
 #    아이템?!블록 = 발견되지 않았을 때만 요구 (대체 재료), & 로 여러 조건 (예: "DRIPSTONE_BLOCK?!sulfur&dripstone_block")
 #    조건에 쓸 수 있는 블록: 원목 10종, SULFUR(유황 동굴), DRIPSTONE_BLOCK(점적석 동굴), MOSS_BLOCK(무성한 동굴)
@@ -280,16 +281,21 @@ health-upgrade:
 haste-upgrade:
   # 성급함 레벨 0(해금 안 함) -> I -> II. 죽어도 다시 지급되는 영구 효과, 창에서 켜고 끌 수 있음
   steps:
-    "0":
+    "0":                       # 해금 (1일차 목표)
       IRON_INGOT: 64
-      GOLD_INGOT: 64
-      DIAMOND: 64
-      LAPIS_LAZULI: 64
-      REDSTONE: 64
-      COAL: 64
       COPPER_INGOT: 64
-      AMETHYST_SHARD: 64
-    "1": { RECOVERY_COMPASS: 1, LODESTONE: 1, DRAGON_HEAD: 1 }
+      COAL: 64
+      REDSTONE: 64
+      LAPIS_LAZULI: 64
+      GOLD_INGOT: 32
+      DIAMOND: 8
+      AMETHYST_SHARD: 32
+      COBBLED_DEEPSLATE: 64
+    "1":                       # I -> II (2~3일차 목표)
+      NETHERITE_PICKAXE: 1
+      ANCIENT_DEBRIS: 4
+      "ENCHANTED_BOOK@efficiency:5": 1   # 효율 V 마법이 부여된 책 (V 이상만 인정)
+      LODESTONE: 1
   # 도전과제 조건: 광질 관련 도전과제를 모두 달성해야 함 (형식은 health-upgrade.advancements 와 같음)
   advancements:
     "0":                                  # 성급함 해금
