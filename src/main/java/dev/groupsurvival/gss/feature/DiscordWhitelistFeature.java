@@ -122,7 +122,7 @@ public final class DiscordWhitelistFeature {
         replyDeleteSeconds = Math.max(0, c.getLong("reply-delete-seconds", 0));
         successReply = c.getBoolean("success-reply", false);
         startMessage = c.getString("start-message", "플레이어 닉네임 적으면 화이트리스트 등록됨").trim();
-        startMessageMinutes = Math.max(0, c.getLong("start-message-minutes-before", 60));
+        startMessageMinutes = Math.max(0, c.getLong("start-message-minutes-before", 180));
         openAt = null;
         String raw = plugin.getConfig().getString("server-state.open-at", "");
         if (raw != null && !raw.isBlank()) {
@@ -343,6 +343,7 @@ public final class DiscordWhitelistFeature {
         if (!channelId.equals(str(d, "channel_id"))) return;
         JsonObject author = d.getAsJsonObject("author");
         if (author == null || (author.has("bot") && author.get("bot").getAsBoolean())) return;
+        if (!registrationOpen()) return; // 오픈 안내(오픈 start-message-minutes-before 분 전) 전에 쓴 메시지는 무시
         String userId = author.get("id").getAsString();
         String messageId = str(d, "id");
         String content = str(d, "content").trim();
@@ -482,6 +483,30 @@ public final class DiscordWhitelistFeature {
 
     /** 채널에 글 쓰기. mentionUser 만 멘션 허용 (null 이면 아무도 멘션 안 됨: @everyone 등 막음) */
     private void post(String content, String mentionUser) {
+        post(content, mentionUser, null);
+    }
+
+    /**
+     * 콘솔 gss discord test [문구]: 채널에 "[테스트] 문구" 를 보내 봄 (문구를 비우면 오픈 안내 문구).
+     * 게이트웨이 연결과 상관없이 토큰·채널 ID·메시지 보내기 권한을 바로 확인할 수 있음.
+     */
+    public void test(String text, Consumer<String> out) {
+        if (token.isEmpty() || channelId.isEmpty()) {
+            out.accept("[GSS] discord.token 과 discord.channel-id 를 먼저 넣고 gss discord reload 하세요.");
+            return;
+        }
+        String message = "[테스트] " + (text == null || text.isBlank() ? (startMessage.isEmpty() ? "디스코드 봇 테스트 메시지" : startMessage) : text.trim());
+        out.accept("[GSS] 디스코드 채널 " + channelId + " 에 보내는 중: " + message);
+        post(message, null, result -> plugin.getServer().getScheduler().runTask(plugin, () -> {
+            out.accept(result);
+            if (!running || !ready) {
+                out.accept("[GSS] 참고: 지금 봇 연결 상태는 \"" + (!enabled ? "꺼짐 (discord.enabled: false)" : !running ? "멈춤" : "연결 중")
+                        + "\" 입니다. 메시지 보내기는 연결 없이도 되지만, 닉네임 등록은 연결돼 있어야 받습니다.");
+            }
+        }));
+    }
+
+    private void post(String content, String mentionUser, Consumer<String> result) {
         JsonObject body = new JsonObject();
         body.addProperty("content", content);
         JsonObject mentions = new JsonObject();
@@ -495,11 +520,26 @@ public final class DiscordWhitelistFeature {
         boolean isReply = mentionUser != null;
         HttpRequest req = request("/channels/" + channelId + "/messages").header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build();
-        http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).thenAccept(r -> {
-            if (r.statusCode() / 100 != 2) {
-                problem((isReply ? "답장" : "시작 안내") + " 실패 HTTP " + r.statusCode() + " " + r.body() + " (봇에게 이 채널의 메시지 보내기 권한이 있는지 확인)", true);
+        http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).whenComplete((r, error) -> {
+            if (error != null) {
+                String why = "디스코드에 접속하지 못했습니다 (" + error + ")";
+                if (result != null) result.accept("[GSS] 실패: " + why);
+                else problem(why, true);
                 return;
             }
+            if (r.statusCode() / 100 != 2) {
+                String hint = switch (r.statusCode()) {
+                    case 401 -> "토큰이 잘못됐습니다 (discord.token)";
+                    case 403 -> "봇에게 이 채널의 채널 보기·메시지 보내기 권한이 없습니다";
+                    case 404 -> "채널을 찾을 수 없습니다 (discord.channel-id 확인)";
+                    default -> "봇에게 이 채널의 메시지 보내기 권한이 있는지 확인";
+                };
+                String why = (result != null ? "테스트 메시지" : isReply ? "답장" : "시작 안내") + " 실패 HTTP " + r.statusCode() + " " + r.body() + " (" + hint + ")";
+                problem(why, true);
+                if (result != null) result.accept("[GSS] 실패: " + why);
+                return;
+            }
+            if (result != null) result.accept("[GSS] 보냈습니다. 디스코드 채널에서 확인하세요.");
             if (!isReply || replyDeleteSeconds <= 0) return;
             try {
                 String id = JsonParser.parseString(r.body()).getAsJsonObject().get("id").getAsString();
@@ -546,10 +586,26 @@ public final class DiscordWhitelistFeature {
         }
     }
 
+    /** 등록을 받기 시작하는 시각 (오픈 start-message-minutes-before 분 전). 오픈 시각이 없으면 null = 항상 받음 */
+    private java.time.ZonedDateTime registrationStart() {
+        java.time.ZonedDateTime open = openAt;
+        return open == null ? null : open.minusMinutes(startMessageMinutes);
+    }
+
+    /** 지금 닉네임 등록을 받는지 (오픈 안내 시각부터) */
+    public boolean registrationOpen() {
+        java.time.ZonedDateTime start = registrationStart();
+        return start == null || !java.time.ZonedDateTime.now(start.getZone()).isBefore(start);
+    }
+
     public List<String> status() {
         List<String> out = new ArrayList<>();
         out.add("[GSS] 디스코드 봇: " + (!running ? "멈춤" : ready ? "연결됨 (" + botName + ")" : "연결 중")
                 + ", 채널 " + (channelId.isEmpty() ? "(설정 안 됨)" : channelId) + ", 등록된 계정 " + links.size() + "명");
+        java.time.ZonedDateTime start = registrationStart();
+        out.add("[GSS] 닉네임 등록: " + (start == null ? "항상 받음 (오픈 시각 없음)"
+                : (registrationOpen() ? "받는 중" : "아직 안 받음") + " (" + start.format(java.time.format.DateTimeFormatter.ofPattern("MM월 dd일 HH:mm"))
+                + " 오픈 안내부터, 그 전에 쓴 메시지는 무시)"));
         if (!lastProblem.isEmpty()) out.add("[GSS] 마지막 문제: " + lastProblem);
         if (!org.bukkit.Bukkit.hasWhitelist()) out.add("[GSS] 주의: 서버 화이트리스트가 꺼져 있습니다 (콘솔: whitelist on)");
         return out;

@@ -228,6 +228,12 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         boolean migrated = migrateOldHealthSteps(config);
         migrated |= migrateDaySchedule(config);
         migrated |= migrateOldHasteSteps(config);
+        // 디스코드 오픈 안내: 예전 기본값 1시간 전 → 3시간 전
+        if (config.isSet("discord.start-message-minutes-before") && config.getLong("discord.start-message-minutes-before") == 60) {
+            config.set("discord.start-message-minutes-before", 180);
+            getLogger().info("디스코드 오픈 안내를 1시간 전 → 3시간 전으로 바꿨습니다 (discord.start-message-minutes-before)");
+            migrated = true;
+        }
         // 처음부터 있던 재료표만 "사용자가 정한 표"로 봄 (없던 표는 통째로 새로 넣음)
         java.util.Set<String> existing = new java.util.HashSet<>();
         for (String key : defaults.getKeys(true)) {
