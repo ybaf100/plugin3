@@ -48,6 +48,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
     private OfflineBodyFeature offlineBodies;
     private BorderLogFeature borderLogs;
     private dev.groupsurvival.gss.feature.DiscordWhitelistFeature discord;
+    private dev.groupsurvival.gss.feature.BottleCampfireFeature bottleCampfire;
 
     @Override
     public void onEnable() {
@@ -125,6 +126,10 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs, joinNotice, discord));
 
         register(new DragonFeature(this));
+        if (getConfig().getBoolean("hidden.bottle-campfire.enabled", true)) {
+            bottleCampfire = new dev.groupsurvival.gss.feature.BottleCampfireFeature(this);
+            bottleCampfire.start();
+        }
         if (getConfig().getBoolean("vault.enabled", true)) register(new dev.groupsurvival.gss.feature.VaultCooldownFeature(this));
         if (getConfig().getBoolean("silverfish.remove", true)) {
             SilverfishFeature silverfish = new SilverfishFeature(this);
@@ -202,6 +207,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (offlineBodies != null) offlineBodies.shutdown();
         if (borderLogs != null) borderLogs.save();
         if (discord != null) discord.shutdown();
+        if (bottleCampfire != null) bottleCampfire.stop();
         if (PacketEvents.getAPI() != null) {
             for (PacketListenerCommon listener : packetListeners) {
                 PacketEvents.getAPI().getEventManager().unregisterListener(listener);

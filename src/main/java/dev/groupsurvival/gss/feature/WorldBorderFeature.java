@@ -137,6 +137,8 @@ public final class WorldBorderFeature {
         Stage target = targetStage();
         if (world == null || target == null) return;
         WorldBorder border = world.getWorldBorder();
+        // 보더가 움직일 때 화면 가장자리가 빨갛게 되는 경고 끄기 (가까이 다가갔을 때 경고 거리는 그대로)
+        if (border.getWarningTimeTicks() != 0) border.setWarningTimeTicks(0);
         int applied = appliedStage();
 
         if (applied == 0) {

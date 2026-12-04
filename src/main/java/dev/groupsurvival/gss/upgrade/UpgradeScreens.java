@@ -24,8 +24,7 @@ import org.bukkit.inventory.meta.ItemMeta;
 
 /**
  * 강화 화면 그리기.
- * - 대화창: 단계, (체력) 하트 줄, 재료 전체 진행 막대, 도전과제(✔ 초록 / ✘ 빨강), 버튼.
- *   본문 줄 수가 항상 같아서 버튼 위치가 바뀌지 않음
+ * - 강화 메뉴(대화창): 단계, (체력) 하트 줄, 재료 전부(넣은 양·남은 양·인벤토리), 도전과제(✔ 초록 / ✘ 빨강), 버튼. 길면 스크롤
  * - 투입함: 재료 줄(남은 개수) + 게이지 줄(%) + 아랫줄(사용법 · 돌아가기)
  */
 final class UpgradeScreens {
@@ -36,19 +35,8 @@ final class UpgradeScreens {
 
     private final UpgradeFeature feature;
 
-    /** 도전과제 목록 칸 수 = 설정에서 가장 긴 지정형 목록 (모든 화면의 줄 수를 맞추기 위함) */
-    private final int maxAdvancementLines;
-
     UpgradeScreens(UpgradeFeature feature) {
         this.feature = feature;
-        int max = 1;
-        for (UpgradeTrack track : feature.tracks()) {
-            for (int level = track.start(); level < track.max(); level++) {
-                AdvancementRequirement requirement = track.advancementRequirement(level);
-                if (requirement != null && requirement.isSpecific()) max = Math.max(max, requirement.advancements().size());
-            }
-        }
-        this.maxAdvancementLines = Math.min(max, 10);
     }
 
     // ───────────────────────── 공통 ─────────────────────────
@@ -72,8 +60,12 @@ final class UpgradeScreens {
         return component.colorIfAbsent(color).decoration(TextDecoration.ITALIC, false);
     }
 
-    // ───────────────────────── 대화창 ─────────────────────────
+    // ───────────────────────── 강화 메뉴 (대화창) ─────────────────────────
 
+    /**
+     * 강화 메뉴: 위에 단계·하트(상태), 재료마다 한 줄 [아이콘 · 이름 · 10칸 막대 · 넣은 수 / 필요 수 · 상태 · 인벤토리],
+     * 도전과제, 그 아래 버튼(탭 · 재료 넣기 · 강화하기 · 효과 켜기/끄기 · 설정). 길면 스크롤됨.
+     */
     Dialog dialog(Player player, UpgradeTrack track) {
         UpgradeData data = feature.data();
         int level = data.level(player, track);
@@ -81,6 +73,7 @@ final class UpgradeScreens {
         List<Requirement> reqs = maxed ? List.of() : track.requirements(level);
         Map<String, Integer> progress = data.progress(player, track);
         AdvancementRequirement advancements = maxed ? null : track.advancementRequirement(level);
+        ItemStack[] storage = player.getInventory().getStorageContents();
         int doneCount = 0;
         for (Requirement r : reqs) {
             if (progress.getOrDefault(r.key(), 0) >= r.amount()) doneCount++;
@@ -89,107 +82,19 @@ final class UpgradeScreens {
         int advHave = advancements == null ? 0 : Math.min(advNeed, advancements.progress(player));
         boolean complete = !maxed && doneCount == reqs.size() && advHave >= advNeed;
         String action = feature.actionWord(track, level);
+        List<DialogBody> body = new ArrayList<>();
 
-        // 본문은 모든 탭·상태에서 줄 수가 같음 → 아래 버튼 위치가 절대 바뀌지 않음
-        // (한 줄이 넘치지 않게 짧게 씀. 재료별 자세한 진행은 투입함에서 봄)
-        List<Component> lines = new ArrayList<>();
-
-        // 1줄: 단계
+        // 단계
         if (maxed) {
-            lines.add(text("최대 단계 · 현재 " + track.label(level), NamedTextColor.GREEN));
+            body.add(DialogBody.plainMessage(text("최대 단계 · 현재 " + track.label(level), NamedTextColor.GREEN), TEXT_WIDTH));
         } else {
-            lines.add(Component.text()
+            body.add(DialogBody.plainMessage(Component.text()
                     .append(text("현재 " + track.label(level) + "  →  다음 " + track.label(level + 1), NamedTextColor.YELLOW))
                     .append(complete ? text("   ✔ " + action + " 준비 완료", NamedTextColor.GREEN) : Component.empty())
-                    .build());
+                    .build(), TEXT_WIDTH));
         }
 
-        // 2줄: 체력은 하트, 성급함·포화는 지금 상태
-        if (feature.isHealth(track)) {
-            TextComponent.Builder hearts = Component.text();
-            for (int n = 1; n <= track.max(); n++) {
-                hearts.append(Component.text("❤", n <= level ? NamedTextColor.RED : NamedTextColor.DARK_GRAY));
-            }
-            lines.add(hearts.build());
-        } else if (level >= 1) {
-            boolean on = data.enabled(player, track);
-            lines.add(text(track.name() + " " + track.label(level) + " · " + (on ? "켜짐" : "꺼짐"), on ? NamedTextColor.GOLD : NamedTextColor.GRAY));
-        } else {
-            lines.add(text(track.nameObject() + " 아직 해금하지 않았습니다", NamedTextColor.GRAY));
-        }
-
-        // 3줄: 재료 전체 진행
-        if (maxed) {
-            lines.add(text("재료  모두 끝났습니다", NamedTextColor.GREEN));
-        } else {
-            boolean allDone = doneCount == reqs.size();
-            lines.add(Component.text()
-                    .append(text("재료  ", NamedTextColor.WHITE))
-                    .append(bar(reqs.isEmpty() ? 1 : (double) doneCount / reqs.size()))
-                    .append(text("  " + doneCount + " / " + reqs.size() + "종", NamedTextColor.WHITE))
-                    .append(allDone ? text("  ✔ 완료", NamedTextColor.GREEN) : text("  · 자세히는 [재료 보기]", NamedTextColor.GRAY))
-                    .build());
-        }
-
-        // 4줄~: 도전과제 (머리 1줄 + 목록 칸 고정)
-        List<Component> advLines = new ArrayList<>();
-        if (advancements == null) {
-            advLines.add(text("도전과제  이번 단계는 조건 없음", NamedTextColor.GRAY));
-        } else if (advancements.isSpecific()) {
-            advLines.add(text("필요한 도전과제  " + advHave + " / " + advNeed, advHave >= advNeed ? NamedTextColor.GREEN : NamedTextColor.LIGHT_PURPLE));
-            for (Advancement advancement : advancements.advancements()) {
-                boolean done = player.getAdvancementProgress(advancement).isDone();
-                NamedTextColor color = done ? NamedTextColor.GREEN : NamedTextColor.RED;
-                advLines.add(Component.text()
-                        .append(text(done ? " ✔ " : " ✘ ", color))
-                        .append(AdvancementRequirement.title(advancement).color(color).decoration(TextDecoration.ITALIC, false))
-                        .build());
-            }
-        } else {
-            boolean ok = advHave >= advNeed;
-            advLines.add(Component.text()
-                    .append(text("도전과제  ", NamedTextColor.LIGHT_PURPLE))
-                    .append(bar(advNeed == 0 ? 1 : (double) advHave / advNeed))
-                    .append(text("  " + advHave + " / " + advNeed + "  ", NamedTextColor.WHITE))
-                    .append(ok ? text("✔ 달성", NamedTextColor.GREEN) : text((advNeed - advHave) + "개 남음", NamedTextColor.RED))
-                    .build());
-            advLines.add(text(" 레시피 해금은 세지 않습니다", NamedTextColor.DARK_GRAY));
-        }
-        while (advLines.size() < 1 + maxAdvancementLines) advLines.add(Component.text(" ")); // 빈 줄도 높이를 차지하게 공백
-        lines.addAll(advLines.subList(0, 1 + maxAdvancementLines));
-
-        List<DialogBody> body = new ArrayList<>();
-        for (Component line : lines) body.add(DialogBody.plainMessage(line, TEXT_WIDTH));
-
-        DialogBase base = DialogBase.builder(text(track.name() + " 강화", NamedTextColor.GOLD).decorate(TextDecoration.BOLD))
-                .externalTitle(text("강화", NamedTextColor.GOLD))
-                .canCloseWithEscape(true)
-                .pause(false)
-                .afterAction(DialogBase.DialogAfterAction.NONE)
-                .body(body)
-                .build();
-        DialogType type = DialogType.multiAction(buttons(player, track, level, maxed, complete, doneCount, reqs.size(), advHave, advNeed))
-                .columns(3)
-                .exitAction(button(track, "close", text("닫기", NamedTextColor.WHITE), null))
-                .build();
-        return Dialog.create(factory -> factory.empty().base(base).type(type));
-    }
-
-    // ───────────────────────── 재료 보기 (스크롤) ─────────────────────────
-
-    /**
-     * 재료 미리보기: 재료마다 한 줄 [아이콘 · 이름 · 10칸 막대 · 넣은 수 / 필요 수 · 상태 · 인벤토리],
-     * 아래에 도전과제. 본문이 길면 스크롤되고, 맨 아래 버튼 2개([재료 넣기] / [← 돌아가기])는 고정.
-     */
-    Dialog preview(Player player, UpgradeTrack track) {
-        UpgradeData data = feature.data();
-        int level = data.level(player, track);
-        boolean maxed = level >= track.max();
-        List<Requirement> reqs = maxed ? List.of() : track.requirements(level);
-        Map<String, Integer> progress = data.progress(player, track);
-        ItemStack[] storage = player.getInventory().getStorageContents();
-        List<DialogBody> body = new ArrayList<>();
-
+        // 체력은 하트, 성급함·포화는 지금 상태
         if (feature.isHealth(track)) {
             TextComponent.Builder hearts = Component.text();
             for (int n = 1; n <= track.max(); n++) {
@@ -200,16 +105,18 @@ final class UpgradeScreens {
             boolean on = data.enabled(player, track);
             body.add(DialogBody.plainMessage(text(track.name() + " " + track.label(level) + " · " + (on ? "켜짐" : "꺼짐"),
                     on ? NamedTextColor.GOLD : NamedTextColor.GRAY), TEXT_WIDTH));
-        }
-        if (maxed) {
-            body.add(DialogBody.plainMessage(text("최대 단계입니다 · 현재 " + track.label(level), NamedTextColor.GREEN), TEXT_WIDTH));
         } else {
-            int doneCount = 0;
-            for (Requirement r : reqs) if (progress.getOrDefault(r.key(), 0) >= r.amount()) doneCount++;
-            body.add(DialogBody.plainMessage(text(track.label(level) + "  →  " + track.label(level + 1)
-                    + "   (재료 " + doneCount + " / " + reqs.size() + "종 완료)", NamedTextColor.YELLOW), TEXT_WIDTH));
+            body.add(DialogBody.plainMessage(text(track.nameObject() + " 아직 해금하지 않았습니다", NamedTextColor.GRAY), TEXT_WIDTH));
         }
 
+        // 재료 (전부)
+        if (!maxed) {
+            body.add(DialogBody.plainMessage(Component.text()
+                    .append(text("재료  ", NamedTextColor.WHITE))
+                    .append(bar(reqs.isEmpty() ? 1 : (double) doneCount / reqs.size()))
+                    .append(text("  " + doneCount + " / " + reqs.size() + "종 완료", doneCount == reqs.size() ? NamedTextColor.GREEN : NamedTextColor.WHITE))
+                    .build(), TEXT_WIDTH));
+        }
         String lastGroup = null;
         for (Requirement r : reqs) {
             if (r.group() != null && !r.group().equals(lastGroup)) {
@@ -242,35 +149,36 @@ final class UpgradeScreens {
                     .build());
         }
 
-        AdvancementRequirement advancements = maxed ? null : track.advancementRequirement(level);
-        if (advancements != null) {
-            int advNeed = advancements.target();
-            int advHave = Math.min(advNeed, advancements.progress(player));
-            if (advancements.isSpecific()) {
-                body.add(DialogBody.plainMessage(text("필요한 도전과제  " + advHave + " / " + advNeed,
-                        advHave >= advNeed ? NamedTextColor.GREEN : NamedTextColor.LIGHT_PURPLE), TEXT_WIDTH));
-                for (Advancement advancement : advancements.advancements()) {
-                    boolean done = player.getAdvancementProgress(advancement).isDone();
-                    NamedTextColor color = done ? NamedTextColor.GREEN : NamedTextColor.RED;
-                    body.add(DialogBody.plainMessage(Component.text()
-                            .append(text(done ? " ✔ " : " ✘ ", color))
-                            .append(AdvancementRequirement.title(advancement).color(color).decoration(TextDecoration.ITALIC, false))
-                            .build(), TEXT_WIDTH));
-                }
-            } else {
-                boolean ok = advHave >= advNeed;
-                body.add(DialogBody.item(new ItemStack(Material.KNOWLEDGE_BOOK))
-                        .description(DialogBody.plainMessage(Component.text()
-                                .append(text("도전과제", NamedTextColor.LIGHT_PURPLE))
-                                .append(Component.text("  "))
-                                .append(bar(advNeed == 0 ? 1 : (double) advHave / advNeed))
-                                .append(text("  " + advHave + " / " + advNeed + "  ", NamedTextColor.WHITE))
-                                .append(ok ? text("✔ 달성", NamedTextColor.GREEN) : text((advNeed - advHave) + "개 남음", NamedTextColor.RED))
-                                .build(), TEXT_WIDTH - 40))
-                        .showDecorations(false)
-                        .showTooltip(false)
-                        .build());
+        // 도전과제
+        if (maxed) {
+            // 없음
+        } else if (advancements == null) {
+            body.add(DialogBody.plainMessage(text("도전과제  이번 단계는 조건 없음", NamedTextColor.GRAY), TEXT_WIDTH));
+        } else if (advancements.isSpecific()) {
+            body.add(DialogBody.plainMessage(text("필요한 도전과제  " + advHave + " / " + advNeed,
+                    advHave >= advNeed ? NamedTextColor.GREEN : NamedTextColor.LIGHT_PURPLE), TEXT_WIDTH));
+            for (Advancement advancement : advancements.advancements()) {
+                boolean done = player.getAdvancementProgress(advancement).isDone();
+                NamedTextColor color = done ? NamedTextColor.GREEN : NamedTextColor.RED;
+                body.add(DialogBody.plainMessage(Component.text()
+                        .append(text(done ? " ✔ " : " ✘ ", color))
+                        .append(AdvancementRequirement.title(advancement).color(color).decoration(TextDecoration.ITALIC, false))
+                        .build(), TEXT_WIDTH));
             }
+        } else {
+            boolean ok = advHave >= advNeed;
+            body.add(DialogBody.item(new ItemStack(Material.KNOWLEDGE_BOOK))
+                    .description(DialogBody.plainMessage(Component.text()
+                            .append(text("도전과제", NamedTextColor.LIGHT_PURPLE))
+                            .append(Component.text("  "))
+                            .append(bar(advNeed == 0 ? 1 : (double) advHave / advNeed))
+                            .append(text("  " + advHave + " / " + advNeed + "  ", NamedTextColor.WHITE))
+                            .append(ok ? text("✔ 달성", NamedTextColor.GREEN) : text((advNeed - advHave) + "개 남음", NamedTextColor.RED))
+                            .append(text("  (레시피 해금 제외)", NamedTextColor.DARK_GRAY))
+                            .build(), TEXT_WIDTH - 40))
+                    .showDecorations(false)
+                    .showTooltip(false)
+                    .build());
         }
 
         DialogBase base = DialogBase.builder(text(track.name() + " 강화", NamedTextColor.GOLD).decorate(TextDecoration.BOLD))
@@ -280,29 +188,10 @@ final class UpgradeScreens {
                 .afterAction(DialogBase.DialogAfterAction.NONE)
                 .body(body)
                 .build();
-        // 아래 고정 버튼: [강화하기](조건을 다 채웠을 때) 또는 [재료 넣기] / [메뉴 ▶]
-        boolean complete = feature.isReady(player, track);
-        ActionButton deposit;
-        if (complete) {
-            String action = feature.actionWord(track, level);
-            deposit = ActionButton.builder(text(action + "하기", NamedTextColor.GREEN).decorate(TextDecoration.BOLD))
-                    .width(150)
-                    .tooltip(text(track.label(level) + " → " + track.label(level + 1), NamedTextColor.GREEN))
-                    .action(DialogAction.customClick(UpgradeFeature.buttonKey(track, "upgrade_p"), null))
-                    .build();
-        } else {
-            deposit = ActionButton.builder(text("재료 넣기", maxed ? NamedTextColor.DARK_GRAY : NamedTextColor.WHITE))
-                    .width(150)
-                    .tooltip(text(maxed ? "최대 단계입니다" : "투입함을 열어 인벤토리의 재료를 넣습니다", NamedTextColor.GRAY))
-                    .action(DialogAction.customClick(UpgradeFeature.buttonKey(track, "deposit"), null))
-                    .build();
-        }
-        ActionButton back = ActionButton.builder(text("메뉴 ▶", NamedTextColor.YELLOW))
-                .width(150)
-                .tooltip(text("다른 강화(체력·성급함·포화), 효과 켜기/끄기, 알림 설정", NamedTextColor.GRAY))
-                .action(DialogAction.customClick(UpgradeFeature.buttonKey(track, "menu"), null))
+        DialogType type = DialogType.multiAction(buttons(player, track, level, maxed, complete, doneCount, reqs.size(), advHave, advNeed))
+                .columns(3)
+                .exitAction(button(track, "close", text("닫기", NamedTextColor.WHITE), null))
                 .build();
-        DialogType type = DialogType.confirmation(deposit, back); // 버튼 2개는 화면 맨 아래에 고정
         return Dialog.create(factory -> factory.empty().base(base).type(type));
     }
 
@@ -330,11 +219,8 @@ final class UpgradeScreens {
                             feature.isReady(player, other) ? NamedTextColor.GREEN : NamedTextColor.GRAY)));
         }
 
-        // 2줄: 재료 보기 / 재료 넣기 / 강화하기
+        // 2줄: 재료 넣기 / 강화하기 / 강화 알림
         String action = feature.actionWord(track, level);
-        buttons.add(button(track, "preview",
-                text("재료 보기", maxed ? NamedTextColor.DARK_GRAY : NamedTextColor.AQUA),
-                text("재료마다 넣은 양 · 남은 양 · 인벤토리에 있는 양을 봅니다 (스크롤)", NamedTextColor.GRAY)));
         buttons.add(button(track, "deposit",
                 text("재료 넣기", maxed ? NamedTextColor.DARK_GRAY : NamedTextColor.WHITE),
                 text(maxed ? "최대 단계입니다" : "투입함을 열어 인벤토리의 재료를 넣습니다", NamedTextColor.GRAY)));
@@ -353,6 +239,10 @@ final class UpgradeScreens {
             upgradeTip = text(tip, NamedTextColor.RED);
         }
         buttons.add(button(track, "upgrade", upgradeLabel, upgradeTip));
+        boolean readyBar = feature.readyBarEnabled(player);
+        buttons.add(button(track, "ready_bar",
+                text("강화 알림: " + (readyBar ? "켜짐" : "꺼짐"), readyBar ? NamedTextColor.GREEN : NamedTextColor.GRAY),
+                text("강화·해금할 수 있거나 재료가 다 모이면 액션바에 계속 표시합니다", NamedTextColor.GRAY)));
 
         // 3줄: 야간투시 / 성급함 / 포화 켜고 끄기
         if (feature.nightVision() != null) {
@@ -364,15 +254,11 @@ final class UpgradeScreens {
         buttons.add(toggleButton(player, track, "toggle_haste", feature.track(UpgradeFeature.HASTE), NamedTextColor.GOLD));
         buttons.add(toggleButton(player, track, "toggle_saturation", feature.track(UpgradeFeature.SATURATION), NamedTextColor.GOLD));
 
-        // 4줄: 강화 알림 (액션바 상시 표시)
-        boolean readyBar = feature.readyBarEnabled(player);
-        buttons.add(button(track, "ready_bar",
-                text("강화 알림: " + (readyBar ? "켜짐" : "꺼짐"), readyBar ? NamedTextColor.GREEN : NamedTextColor.GRAY),
-                text("강화·해금할 수 있거나 재료가 다 모이면 액션바에 계속 표시합니다", NamedTextColor.GRAY)));
+        // 4줄: Shift+F
         boolean hotkey = feature.hotkeyEnabled(player);
         buttons.add(button(track, "hotkey",
                 text("Shift+F 열기: " + (hotkey ? "켜짐" : "꺼짐"), hotkey ? NamedTextColor.GREEN : NamedTextColor.GRAY),
-                text("웅크린 채 F(손 바꾸기)를 누르면 강화 창이 열립니다", NamedTextColor.GRAY)));
+                text("웅크린 채 F(손 바꾸기)를 누르면 강화 메뉴가 열립니다", NamedTextColor.GRAY)));
         return buttons;
     }
 

@@ -78,9 +78,17 @@ world-border:
 silverfish:
   # 좀벌레 완전 제거: 어떤 방법으로도 생성되지 않고, 벌레 먹은 블록은 일반 블록으로 바뀌며,
   # 벌레먹음 상태이상/물약도 없음. 요새의 좀벌레 스포너는 빈 스포너가 됨
+  # 화살 제작자가 파는 벌레먹음 물약 화살, 상자 전리품의 벌레먹음 화살·물약은 다른 효과로 바뀜
   remove: true
   # 좀벌레가 나오던 시련 스포너(구리 던전)를 대신할 몹
   trial-spawner-replacement: CAVE_SPIDER
+
+hidden:
+  # 숨은 기능 (플레이어 안내에는 없음)
+  bottle-campfire:
+    # 모닥불에 유리병을 우클릭하면 고기처럼 올라가고, cook-seconds 초 뒤에 유리병이 그대로 나옴
+    enabled: true
+    cook-seconds: 10
 
 night-vision:
   # /nv 로 영구 야간투시 켜기/끄기

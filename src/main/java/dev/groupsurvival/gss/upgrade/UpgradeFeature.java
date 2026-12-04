@@ -194,14 +194,12 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
         return true;
     }
 
-    /** 강화 창 열기 (기본 화면 = 재료 목록) */
+    /** 강화 메뉴 열기 (/강화, Shift+F) */
     public void open(Player player, String tab) {
-        dialogViewers.add(player.getUniqueId());
-        lastTab.put(player.getUniqueId(), track(tab).id());
-        player.showDialog(screens.preview(player, track(tab)));
+        openMenu(player, tab);
     }
 
-    /** 메뉴 (탭 이동, 강화하기, 효과 켜기/끄기 등) */
+    /** 강화 메뉴: 재료 전부(스크롤) + 탭 이동, 재료 넣기, 강화하기, 효과 켜기/끄기 */
     public void openMenu(Player player, String tab) {
         dialogViewers.add(player.getUniqueId());
         lastTab.put(player.getUniqueId(), track(tab).id());
@@ -463,20 +461,11 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
                 openDeposit(player, tab);
                 return;
             }
-            case "preview" -> {
-                open(player, tab.id());
-                return;
-            }
-            case "menu", "back" -> {
+            case "preview", "menu", "back" -> { // preview: 예전 버전 화면에서 누른 버튼
                 openMenu(player, tab.id());
                 return;
             }
-            case "upgrade_p" -> { // 재료 목록 화면의 [강화하기]
-                upgrade(player, tab);
-                open(player, tab.id());
-                return;
-            }
-            case "upgrade" -> upgrade(player, tab);
+            case "upgrade", "upgrade_p" -> upgrade(player, tab);
             case "hotkey" -> {
                 boolean enable = !hotkeyEnabled(player);
                 player.getPersistentDataContainer().set(hotkeyKey, PersistentDataType.BOOLEAN, enable);

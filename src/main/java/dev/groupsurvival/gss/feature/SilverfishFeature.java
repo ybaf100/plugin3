@@ -126,6 +126,67 @@ public final class SilverfishFeature implements Listener {
         return meta.getCustomEffects().stream().anyMatch(effect -> effect.getType() == PotionEffectType.INFESTED);
     }
 
+    // ── 벌레먹음 화살·물약 아이템 (화살 제작자 거래, 상자 전리품) → 다른 효과로 바꿈 ──
+
+    /** 화살 제작자의 물약 화살 거래에 나올 수 있는 효과 중 벌레먹음을 대신할 것 */
+    private static final List<PotionType> REPLACEMENTS = List.of(PotionType.SWIFTNESS, PotionType.SLOWNESS, PotionType.POISON,
+            PotionType.WEAKNESS, PotionType.HARMING, PotionType.HEALING, PotionType.STRENGTH, PotionType.REGENERATION,
+            PotionType.FIRE_RESISTANCE, PotionType.NIGHT_VISION, PotionType.INVISIBILITY, PotionType.WATER_BREATHING,
+            PotionType.LEAPING, PotionType.SLOW_FALLING, PotionType.TURTLE_MASTER, PotionType.WEAVING, PotionType.OOZING,
+            PotionType.WIND_CHARGED);
+
+    /** 벌레먹음 물약 화살·물약이면 다른 효과로 바꿈 (바꿨으면 true) */
+    public static boolean sanitize(ItemStack stack) {
+        if (stack == null) return false;
+        Material type = stack.getType();
+        if (type != Material.TIPPED_ARROW && type != Material.POTION && type != Material.SPLASH_POTION && type != Material.LINGERING_POTION) return false;
+        if (!(stack.getItemMeta() instanceof PotionMeta meta) || !isInfested(meta)) return false;
+        if (meta.getBasePotionType() == PotionType.INFESTED) {
+            meta.setBasePotionType(REPLACEMENTS.get(java.util.concurrent.ThreadLocalRandom.current().nextInt(REPLACEMENTS.size())));
+        }
+        meta.removeCustomEffect(PotionEffectType.INFESTED);
+        stack.setItemMeta(meta);
+        return true;
+    }
+
+    /** 거래 하나: 결과가 벌레먹음이면 다른 효과로 바꾼 새 거래 (아니면 null) */
+    private static org.bukkit.inventory.MerchantRecipe sanitized(org.bukkit.inventory.MerchantRecipe recipe) {
+        ItemStack result = recipe.getResult().clone();
+        if (!sanitize(result)) return null;
+        org.bukkit.inventory.MerchantRecipe copy = new org.bukkit.inventory.MerchantRecipe(result, recipe.getUses(), recipe.getMaxUses(),
+                recipe.hasExperienceReward(), recipe.getVillagerExperience(), recipe.getPriceMultiplier(), recipe.getDemand(),
+                recipe.getSpecialPrice(), recipe.shouldIgnoreDiscounts());
+        copy.setIngredients(recipe.getIngredients());
+        return copy;
+    }
+
+    /** 주민(화살 제작자)이 새 거래를 얻을 때 */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onAcquireTrade(org.bukkit.event.entity.VillagerAcquireTradeEvent event) {
+        org.bukkit.inventory.MerchantRecipe fixed = sanitized(event.getRecipe());
+        if (fixed != null) event.setRecipe(fixed);
+    }
+
+    /** 이미 있던 거래 (이 기능 전에 생긴 주민): 거래 창을 열기 전에 고침 */
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void onMerchantInteract(org.bukkit.event.player.PlayerInteractEntityEvent event) {
+        if (event.getRightClicked() instanceof org.bukkit.inventory.Merchant merchant) fixMerchant(merchant);
+    }
+
+    private static void fixMerchant(org.bukkit.inventory.Merchant merchant) {
+        List<org.bukkit.inventory.MerchantRecipe> recipes = merchant.getRecipes();
+        for (int i = 0; i < recipes.size(); i++) {
+            org.bukkit.inventory.MerchantRecipe fixed = sanitized(recipes.get(i));
+            if (fixed != null) merchant.setRecipe(i, fixed);
+        }
+    }
+
+    /** 상자·금고 등 전리품 */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onLoot(org.bukkit.event.world.LootGenerateEvent event) {
+        for (ItemStack stack : event.getLoot()) sanitize(stack);
+    }
+
     private static boolean isInfested(org.bukkit.entity.AreaEffectCloud cloud) {
         if (cloud.getBasePotionType() == PotionType.INFESTED) return true;
         return cloud.getCustomEffects().stream().anyMatch(effect -> effect.getType() == PotionEffectType.INFESTED);
