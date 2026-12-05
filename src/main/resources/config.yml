@@ -388,6 +388,16 @@ stats:
   # 이 시간(분) 동안 전혀 안 움직이면 잠수로 셈
   afk-minutes: 2
 
+backup:
+  # 매일 이 시각(한국시간)에 월드 폴더 전부 + plugins/GroupSurvivalSystem 을 서버 폴더의 backups/ 에 복사
+  # (일차가 바뀌는 자정 전). 압축하지 않고 그대로 복사 → 되돌릴 때 서버를 끄고 폴더째 덮어쓰면 됨
+  # 복사하는 동안만 자동 저장을 멈춤 (플레이어는 그대로 플레이). 지금 백업: 콘솔 gss backup now, 상태: gss backup
+  enabled: true
+  time: "23:50"
+  keep: 5              # 이 개수보다 많으면 오래된 것부터 지움
+  folder: "backups"    # 서버 폴더 기준
+  min-free-gb: 5       # 디스크 남은 공간이 이보다 적으면 백업하지 않고 경고
+
 monitor:
   # 휴대폰 감시 앱(GSS 모니터)이 서버 자원을 읽어 가는 주소 (http://서버주소:port/status)
   # 보내는 것: TPS, RAM, CPU, 디스크, 청크/엔티티 수, 가동 시간, 지난번 종료가 정상이었는지

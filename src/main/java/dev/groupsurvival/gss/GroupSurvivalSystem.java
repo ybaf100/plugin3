@@ -50,6 +50,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
     private dev.groupsurvival.gss.feature.DiscordWhitelistFeature discord;
     private dev.groupsurvival.gss.feature.BottleCampfireFeature bottleCampfire;
     private dev.groupsurvival.gss.feature.MonitorFeature monitor;
+    private dev.groupsurvival.gss.feature.BackupFeature backup;
     private dev.groupsurvival.gss.stats.PlayerStatsFeature stats;
     private dev.groupsurvival.gss.upgrade.LootSources lootSources;
 
@@ -62,6 +63,9 @@ public final class GroupSurvivalSystem extends JavaPlugin {
 
         monitor = new dev.groupsurvival.gss.feature.MonitorFeature(this); // 휴대폰 감시 앱용 (플레이어 정보 없음)
         monitor.start();
+
+        backup = new dev.groupsurvival.gss.feature.BackupFeature(this, fileLog); // 매일 자동 백업 (backup.*)
+        backup.start();
 
         HiddenWorlds hiddenWorlds = new HiddenWorlds(this);
         register(hiddenWorlds);
@@ -272,6 +276,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         }
         if (bottleCampfire != null) bottleCampfire.stop();
         if (monitor != null) monitor.shutdown();
+        if (backup != null) backup.shutdown();
         if (stats != null) stats.shutdown();
         if (PacketEvents.getAPI() != null) {
             for (PacketListenerCommon listener : packetListeners) {

@@ -68,6 +68,12 @@ public final class GssCommand implements CommandExecutor {
                 if (stats == null) sender.sendMessage("[GSS] 플레이어 통계 기능이 꺼져 있습니다 (stats.enabled).");
                 else stats.command(args, sender::sendMessage);
             }
+            case "backup" -> {
+                var backup = dev.groupsurvival.gss.feature.BackupFeature.current();
+                if (backup == null) sender.sendMessage("[GSS] 백업 기능을 쓸 수 없습니다.");
+                else if (args.length >= 2 && args[1].equalsIgnoreCase("now")) backup.run("manual", sender::sendMessage);
+                else backup.status().forEach(sender::sendMessage);
+            }
             case "monitor" -> {
                 var monitor = dev.groupsurvival.gss.feature.MonitorFeature.current();
                 if (monitor == null) sender.sendMessage("[GSS] 모니터가 꺼져 있습니다.");
@@ -120,6 +126,7 @@ public final class GssCommand implements CommandExecutor {
                 sender.sendMessage("        gss state  (서버 상태 확인)");
                 sender.sendMessage("        gss discord [reload|test [문구]|unlink <닉네임|디스코드ID>]  (디스코드 봇 상태 / 설정 다시 읽기 / 테스트 메시지 / 연결 해제)");
                 sender.sendMessage("        gss stats <닉네임|결산>  (플레이어 통계 요약 / 전체 순위 → logs/플레이어/)");
+                sender.sendMessage("        gss backup [now]  (자동 백업 상태 / 지금 백업)");
                 sender.sendMessage("        gss monitor [newtoken]  (휴대폰 감시 앱 주소·토큰 확인 / 토큰 새로 만들기)");
                 sender.sendMessage("        gss notice [reload]  (접속 공지 보기 / Gist 에서 다시 받아오기)");
                 sender.sendMessage("        gss exhausted <add|remove|list|recheck|status> [재료]  (맵에서 다 떨어진 강화 재료 → 대체 재료, status = 자동 감지 현황)");

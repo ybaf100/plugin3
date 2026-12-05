@@ -92,6 +92,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `gss discord test [문구]` | 채널에 `[테스트] 문구` 보내 보기 (문구 생략 시 오픈 안내 문구). 토큰·채널 ID·권한 확인용 |
 | `gss discord reload` | `config.yml`의 `discord` 설정만 다시 읽고 다시 연결 (서버 재시작 필요 없음) |
 | `gss discord unlink <닉네임\|디스코드ID>` | 디스코드 등록 해제 + 화이트리스트에서 빼기 |
+| `gss backup` / `gss backup now` | 자동 백업 상태·디스크 남은 공간 / 지금 백업 (`backups/` 폴더) |
 | `gss monitor` | 휴대폰 감시 앱용 포트·토큰, 지난번 종료가 정상이었는지 |
 | `gss monitor newtoken` | 감시 앱 토큰 새로 만들기 (예전 토큰은 바로 막힘) |
 | `gss stats <닉네임>` | 그 플레이어의 통계 요약 (오프라인이어도 됨, `통계.txt`도 갱신) |
@@ -469,6 +470,13 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
   6. 마인크래프트 콘솔에서 `whitelist on` (화이트리스트 자체는 따로 켜야 함)
 - 안 될 때: 콘솔 `gss discord`의 "마지막 문제"에 원인이 나옵니다 (토큰 오류, MESSAGE CONTENT INTENT 꺼짐, 채널 ID 틀림, 채널 권한 없음 등).
 - 토큰은 비밀번호와 같습니다. 남에게 보여 주거나 저장소에 올리지 마세요. 유출되면 개발자 포털에서 Reset Token.
+
+### 자동 백업
+- 매일 `backup.time`(기본 **23:50**, 한국시간)에 `world` 폴더 전체(26.x는 네더·엔드·플레이어 데이터가 모두 그 안)와 `plugins/GroupSurvivalSystem/`을 서버 폴더의 `backups/yyyy-MM-dd_HH-mm_auto/`에 그대로 복사합니다 (압축 안 함: 지역 파일은 이미 압축돼 있고 CPU를 아낌).
+- 시작할 때 플레이어·월드를 저장하고, 복사하는 동안만 자동 저장을 멈춥니다. 청크가 언로드될 때의 저장은 계속되므로 실제 월드는 잃는 것이 없습니다. 복사는 낮은 우선순위 스레드에서 합니다.
+- `backup.keep`(기본 5)개만 남기고 오래된 것부터 지웁니다. 디스크 남은 공간이 `backup.min-free-gb`(기본 5)보다 적으면 건너뛰고 경고합니다.
+- 콘솔 `gss backup` (상태·남은 공간·보관 목록), `gss backup now` (지금 백업). 기록은 `logs/시스템/백업.log`.
+- 되돌리기: 서버를 끄고 백업 폴더의 `world`, `GroupSurvivalSystem`을 제자리에 덮어쓴 뒤 켭니다.
 
 ### 휴대폰 감시 앱 (GSS 모니터, Android)
 서버 자원을 휴대폰으로 보고, 서버가 꺼지거나 터지면 알림을 받습니다. 앱 코드는 `android/` 폴더, APK는 GitHub Actions `Android` 작업의 아티팩트(`GSS-Monitor-apk`).
