@@ -45,7 +45,7 @@ public final class CommunicationFeature implements Listener {
     private final boolean blockAnvil;
     private final boolean blockNameTags;
     private final Set<String> allowedCommands = new HashSet<>();
-    private static final List<String> PLAYER_COMMANDS = List.of("인증", "nv", "성급함", "강화", "체력강화", "성급함강화", "포화강화");
+    private static final List<String> PLAYER_COMMANDS = List.of("인증", "nv", "성급함", "강화", "체력강화", "성급함강화", "포화강화", "통계");
     /** 지역 채팅 범위: 말한 사람의 청크에서 청크 거리(가로 + 세로)가 이 값 이하인 마름모 */
     private final int chatChunkRange;
     private final Component chatPrefix;

@@ -36,6 +36,10 @@ commands:
     description: 강화 창의 포화 탭을 엽니다.
     usage: /포화강화
     aliases: [saturation]
+  통계:
+    description: 내 통계를 봅니다 (플레이타임, 사망, 처치, 이동 거리 등. 좌표는 표시 안 됨).
+    usage: /통계
+    aliases: [stats]
   gss:
     description: Group Survival System 관리 명령어 (콘솔 전용)
     usage: /gss <elytra|health|haste|saturation|border|maintenance|state|logs|exhausted|notice|discord> ...

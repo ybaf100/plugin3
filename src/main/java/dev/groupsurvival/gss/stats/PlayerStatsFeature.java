@@ -67,7 +67,7 @@ import org.bukkit.util.BoundingBox;
  *   logs/플레이어/<닉네임>/사망.log                       죽은 기록
  *   logs/플레이어/결산.txt                                 순위 (gss stats 결산)
  */
-public final class PlayerStatsFeature implements Listener {
+public final class PlayerStatsFeature implements Listener, org.bukkit.command.CommandExecutor {
 
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
@@ -88,6 +88,27 @@ public final class PlayerStatsFeature implements Listener {
     private final Map<UUID, PlayerStats> online = new ConcurrentHashMap<>();
     /** 같은 몸을 여러 번 열어도 한 번만 셈 (몸 주인 → 연 사람들) */
     private final Map<UUID, Set<UUID>> lootedBodies = new HashMap<>();
+    /** 메인 스레드에서 걸린 시간 (부하 확인용, gss stats 에 표시) */
+    static final class Timer {
+        long count, total, max;
+
+        synchronized void add(long nanos) {
+            count++;
+            total += nanos;
+            max = Math.max(max, nanos);
+        }
+
+        synchronized String show() {
+            if (count == 0) return "아직 없음";
+            return String.format("평균 %.3fms · 최대 %.3fms · %d번", total / 1e6 / count, max / 1e6, count);
+        }
+
+        synchronized void reset() {
+            count = total = max = 0;
+        }
+    }
+
+    private final Timer sampleTime = new Timer(), snapshotTime = new Timer(), saveTime = new Timer(), summaryTime = new Timer();
     private int samples;
     private int lastDay = -1;
     private int taskId = -1;
@@ -145,7 +166,9 @@ public final class PlayerStatsFeature implements Listener {
     }
 
     private void save(PlayerStats s) {
+        long t0 = System.nanoTime();
         String yaml = s.toYaml();
+        saveTime.add(System.nanoTime() - t0);
         File f = file(s.id);
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> writeFile(f.toPath(), yaml));
     }
@@ -229,6 +252,7 @@ public final class PlayerStatsFeature implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         PlayerStats s = online.remove(player.getUniqueId());
+        lastView.remove(player.getUniqueId());
         if (s == null) return;
         long now = System.currentTimeMillis();
         account(player, s, now);
@@ -255,12 +279,21 @@ public final class PlayerStatsFeature implements Listener {
     // ───────────────────────── 주기적으로 (기본 10초) ─────────────────────────
 
     private void sample() {
+        long t0 = System.nanoTime();
+        try {
+            sampleNow();
+        } finally {
+            sampleTime.add(System.nanoTime() - t0);
+        }
+    }
+
+    private void sampleNow() {
         long now = System.currentTimeMillis();
         int today = day.getAsInt();
         boolean dayChanged = lastDay != -1 && today != lastDay;
         lastDay = today;
         samples++;
-        boolean periodic = samples % Math.max(1, 6000 / sampleTicks) == 0; // 약 5분마다
+        int period = Math.max(1, 6000 / sampleTicks); // 약 5분마다 (사람마다 다른 차례에 나눠서)
 
         List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
         Map<UUID, Long> dt = new HashMap<>();
@@ -271,7 +304,7 @@ public final class PlayerStatsFeature implements Listener {
             account(player, s, now);
             explore(player, s, now);
             firsts(player, s, now);
-            if (periodic || dayChanged) {
+            if (dayChanged || Math.floorMod(samples + s.id.hashCode(), period) == 0) {
                 snapshot(player, s);
                 s.longestSessionMs = Math.max(s.longestSessionMs, now - s.sessionStart);
                 save(s);
@@ -714,6 +747,15 @@ public final class PlayerStatsFeature implements Listener {
 
     /** 바닐라 통계를 읽어 저장 (접속 중일 때만 읽을 수 있음) */
     private void snapshot(Player p, PlayerStats s) {
+        long t0 = System.nanoTime();
+        try {
+            snapshotNow(p, s);
+        } finally {
+            snapshotTime.add(System.nanoTime() - t0);
+        }
+    }
+
+    private void snapshotNow(Player p, PlayerStats s) {
         Map<String, Long> v = new java.util.TreeMap<>();
         for (String move : MOVE_NAMES.keySet()) {
             long cm = get(p, stat(move));
@@ -777,7 +819,9 @@ public final class PlayerStatsFeature implements Listener {
     // ───────────────────────── 요약 (통계.txt) ─────────────────────────
 
     private void writeSummary(PlayerStats s) {
+        long t0 = System.nanoTime();
         String text = summary(s);
+        summaryTime.add(System.nanoTime() - t0);
         Path path = logRoot.resolve(folder(s) + "통계.txt");
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> writeFile(path, text));
     }
@@ -907,7 +951,18 @@ public final class PlayerStatsFeature implements Listener {
         if (args.length < 2) {
             out.accept("[GSS] 사용법: gss stats <닉네임>  (통계 요약, logs/플레이어/<닉네임>/통계.txt 갱신)");
             out.accept("[GSS]         gss stats 결산  (전체 순위 → logs/플레이어/결산.txt)");
+            out.accept("[GSS]         gss stats bench [횟수]  (부하 측정)");
             out.accept("[GSS] 기록된 플레이어 " + all().size() + "명, 접속 중 " + online.size() + "명");
+            out.accept("[GSS] 메인 스레드 사용 시간 (서버 켠 뒤, 한 틱 = 50ms)");
+            out.accept("[GSS]   " + sampleTicks / 20 + "초마다 확인 (접속자 전체): " + sampleTime.show());
+            out.accept("[GSS]   바닐라 통계 읽기 (1명): " + snapshotTime.show());
+            out.accept("[GSS]   저장 내용 만들기 (1명): " + saveTime.show());
+            out.accept("[GSS]   통계.txt 만들기 (1명): " + summaryTime.show());
+            out.accept("[GSS]   파일 쓰기는 따로 스레드에서 하므로 렉과 관계없음");
+            return;
+        }
+        if (args[1].equalsIgnoreCase("bench")) {
+            bench(args.length >= 3 ? args[2] : "20", out);
             return;
         }
         if (args[1].equals("결산") || args[1].equalsIgnoreCase("ranking")) {
@@ -933,6 +988,144 @@ public final class PlayerStatsFeature implements Listener {
         writeFile(logRoot.resolve(folder(s) + "통계.txt"), text);
         for (String l : text.split("\n")) out.accept(l);
         out.accept("[GSS] logs/" + folder(s) + "통계.txt 에 저장했습니다.");
+    }
+
+    /** 부하 측정: 접속자 전체에 대해 주기 작업을 n번 돌려 메인 스레드 시간을 잼 (기록은 바뀌지 않음, 파일은 실제로 씀) */
+    private void bench(String arg, Consumer<String> out) {
+        int n;
+        try {
+            n = Math.max(1, Math.min(1000, Integer.parseInt(arg)));
+        } catch (NumberFormatException e) {
+            out.accept("[GSS] 숫자를 입력하세요: gss stats bench [횟수]");
+            return;
+        }
+        List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
+        if (players.isEmpty()) {
+            out.accept("[GSS] 접속한 플레이어가 없습니다.");
+            return;
+        }
+        Timer sampleT = new Timer(), fullT = new Timer();
+        for (int i = 0; i < n; i++) {
+            long t0 = System.nanoTime();
+            sampleNow();
+            sampleT.add(System.nanoTime() - t0);
+            t0 = System.nanoTime();
+            for (Player p : players) {
+                PlayerStats s = online.get(p.getUniqueId());
+                if (s == null) continue;
+                snapshotNow(p, s);
+                save(s);
+                writeSummary(s);
+            }
+            fullT.add(System.nanoTime() - t0);
+        }
+        // 파일 쓰기 스레드가 버티는지: 로그 줄 1000개를 한 번에 넣음
+        long t0 = System.nanoTime();
+        for (int i = 0; i < 1000; i++) log.write(DIR + "_bench.log", FileLog.line("부하 측정 " + i));
+        long enqueue = System.nanoTime() - t0;
+        out.accept("[GSS] 부하 측정 (" + players.size() + "명, " + n + "번)");
+        out.accept("[GSS]   " + sampleTicks / 20 + "초마다 하는 확인 (전체): " + sampleT.show());
+        out.accept("[GSS]   5분마다 하는 일을 전원 동시에 (최악): " + fullT.show());
+        out.accept(String.format("[GSS]   로그 1000줄 넣기 (메인 스레드): %.3fms (실제 쓰기는 따로 스레드)", enqueue / 1e6));
+        out.accept("[GSS]   참고: 한 틱 = 50ms. 평소 5분 작업은 사람마다 다른 차례에 나눠서 함");
+    }
+
+    // ───────────────────────── /통계 (플레이어용) ─────────────────────────
+
+    private final Map<UUID, Long> lastView = new HashMap<>();
+
+    /**
+     * 자기 통계만, 익명성을 해치지 않는 것만 보여 줌.
+     * 빼는 것: 좌표·스폰 위치·중심에서 거리·다른 플레이어 이름(처치한 사람, 함께 있던 사람)
+     */
+    @Override
+    public boolean onCommand(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("플레이어만 쓸 수 있습니다. 콘솔은 gss stats <닉네임>");
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        Long last = lastView.get(player.getUniqueId());
+        if (last != null && now - last < 3000) {
+            player.sendMessage(net.kyori.adventure.text.Component.text("잠시 뒤에 다시 시도하세요.", net.kyori.adventure.text.format.NamedTextColor.GRAY));
+            return true;
+        }
+        lastView.put(player.getUniqueId(), now);
+        PlayerStats s = online.get(player.getUniqueId());
+        if (s == null) s = begin(player, now, false);
+        refreshOnline(s);
+        for (var line : playerView(s)) player.sendMessage(line);
+        return true;
+    }
+
+    private List<net.kyori.adventure.text.Component> playerView(PlayerStats s) {
+        List<net.kyori.adventure.text.Component> out = new ArrayList<>();
+        var gold = net.kyori.adventure.text.format.NamedTextColor.GOLD;
+        out.add(net.kyori.adventure.text.Component.text("━━━━━━ 내 통계 ━━━━━━", gold, net.kyori.adventure.text.format.TextDecoration.BOLD));
+        int today = day.getAsInt();
+        long todayMs = s.dayMs.getOrDefault(today, 0L);
+        out.add(row("플레이타임", duration(s.playMs) + (today > 0 ? " (" + today + "일차 " + duration(todayMs) + ")" : "")
+                + " · 접속 " + s.joins + "번"));
+        out.add(row("가장 긴 연속 접속", duration(s.longestSessionMs) + " · 잠수 " + duration(s.afkMs)));
+        out.add(row("목숨", "지금 " + duration(s.lifeMs) + " · 최장 " + duration(s.longestAliveMs) + " · 사망 " + s.deaths + "번"));
+
+        var kills = net.kyori.adventure.text.Component.text()
+                .append(label("처치"))
+                .append(value("플레이어 " + s.pvpKills + " · 몹 " + s.vanilla("mob_kills")));
+        List<Map.Entry<String, Long>> mobs = new ArrayList<>();
+        for (var e : s.vanilla.entrySet()) if (e.getKey().startsWith("kill.")) mobs.add(e);
+        mobs.sort(Map.Entry.<String, Long>comparingByValue().reversed());
+        for (int i = 0; i < Math.min(3, mobs.size()); i++) {
+            kills.append(value(i == 0 ? " (" : ", "))
+                    .append(net.kyori.adventure.text.Component.translatable("entity.minecraft." + mobs.get(i).getKey().substring(5),
+                            net.kyori.adventure.text.format.NamedTextColor.WHITE))
+                    .append(value(" " + mobs.get(i).getValue() + (i == Math.min(3, mobs.size()) - 1 ? ")" : "")));
+        }
+        out.add(kills.build());
+
+        StringBuilder move = new StringBuilder(String.format("%.1f km", travelMeters(s) / 1000));
+        List<String> ways = new ArrayList<>();
+        for (String key : new String[]{"WALK_ONE_CM", "SPRINT_ONE_CM", "SWIM_ONE_CM", "AVIATE_ONE_CM", "BOAT_ONE_CM", "HORSE_ONE_CM"}) {
+            long cm = s.vanilla("move." + key);
+            if (cm >= 100_000) ways.add(MOVE_NAMES.get(key) + " " + meters(cm));
+        }
+        if (!ways.isEmpty()) move.append(" (").append(String.join(", ", ways)).append(")");
+        out.add(row("이동 거리", move.toString()));
+
+        StringBuilder ores = new StringBuilder();
+        for (String ore : new String[]{"diamond", "debris", "emerald", "gold", "iron"}) {
+            long n = s.vanilla("ore." + ore);
+            if (n == 0) continue;
+            ores.append(ores.isEmpty() ? " (" : ", ").append(ORE_NAMES.get(ore)).append(' ').append(n);
+        }
+        if (!ores.isEmpty()) ores.append(")");
+        out.add(row("캔 블록", s.vanilla("mined") + ores.toString() + " · 놓은 블록 " + s.vanilla("placed")));
+        out.add(row("탐험", "바이옴 " + s.biomes.size() + "개 · 구조물 " + s.structures.size() + "종류"
+                + (s.firstNether > 0 ? " · 네더 ✔" : "") + (s.firstEnd > 0 ? " · 엔드 ✔" : "")));
+        out.add(row("성장", "도전과제 " + s.advancements + "개 · 최고 레벨 " + s.maxLevel + " · 강화 " + s.upgrades.size() + "번"));
+        List<String> firsts = new ArrayList<>();
+        for (String key : new String[]{"다이아몬드", "네더라이트 주괴", "겉날개"}) {
+            Long at = s.firsts.get(key);
+            if (at != null && s.firstJoin > 0 && at >= s.firstJoin) firsts.add(key + " " + duration(at - s.firstJoin));
+        }
+        if (s.firstNether > 0 && s.firstJoin > 0) firsts.add("네더 " + duration(s.firstNether - s.firstJoin));
+        if (!firsts.isEmpty()) out.add(row("첫 접속 후 걸린 시간", String.join(" · ", firsts)));
+        out.add(row("기타", "토템 " + s.totems + "번 · 버틴 낙하 " + Math.round(s.maxFallSurvived) + "칸 · 잠 " + s.vanilla("sleeps")
+                + "번 · 점프 " + s.vanilla("jumps") + "번"));
+        out.add(net.kyori.adventure.text.Component.text("좌표·다른 플레이어 정보는 표시되지 않습니다.", net.kyori.adventure.text.format.NamedTextColor.DARK_GRAY));
+        return out;
+    }
+
+    private static net.kyori.adventure.text.Component label(String text) {
+        return net.kyori.adventure.text.Component.text(text + ": ", net.kyori.adventure.text.format.NamedTextColor.YELLOW);
+    }
+
+    private static net.kyori.adventure.text.Component value(String text) {
+        return net.kyori.adventure.text.Component.text(text, net.kyori.adventure.text.format.NamedTextColor.WHITE);
+    }
+
+    private static net.kyori.adventure.text.Component row(String l, String v) {
+        return net.kyori.adventure.text.Component.text().append(label(l)).append(value(v)).build();
     }
 
     private void refreshOnline(PlayerStats s) {

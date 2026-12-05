@@ -171,6 +171,12 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             stats = new dev.groupsurvival.gss.stats.PlayerStatsFeature(this, fileLog, schedule::currentDay, safeZone::isInZone);
             register(stats);
             stats.start();
+            Objects.requireNonNull(getCommand("통계")).setExecutor(stats);
+        } else {
+            Objects.requireNonNull(getCommand("통계")).setExecutor((sender, command, label, args) -> {
+                sender.sendMessage("통계 기능이 꺼져 있습니다.");
+                return true;
+            });
         }
         if (getConfig().getBoolean("offline-body.enabled", true)) {
             offlineBodies = new OfflineBodyFeature(this, fileLog, safeZone::isInZone, heads);
