@@ -85,7 +85,7 @@ class MonitorService : Service() {
             when {
                 s.stalled -> Notifier.Live("⚠ 서버 멈춤", "${s.tickAgoMs / 1000}초째 멈춤 · $detail", "멈춤")
                 state.heapHigh || state.sysLow -> Notifier.Live("⚠ 서버 RAM 부족", detail, "RAM")
-                s.tps1 < 15 -> Notifier.Live("서버 느림", detail, String.format("TPS %d", s.tps1.toInt()))
+                state.tpsLow -> Notifier.Live("⚠ 서버 느림", detail, String.format("TPS %.1f", s.tps1))
                 else -> Notifier.Live("서버 정상", detail, String.format("TPS %d", s.tps1.toInt()))
             }
         }

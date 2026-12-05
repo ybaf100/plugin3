@@ -9,10 +9,10 @@ class AlertsTest {
 
     private fun status(
         boot: String = "a", prev: String = "normal", stalled: Boolean = false,
-        heapAfterGc: Long = 1L shl 30, sysAvail: Long = 4L shl 30,
+        heapAfterGc: Long = 1L shl 30, sysAvail: Long = 4L shl 30, tps: Double = 20.0,
     ) = ServerStatus.parse(
         """{"bootId":"$boot","previousShutdown":"$prev","stalled":$stalled,"tickAgoMs":${if (stalled) 12000 else 30},
-           "tps":[20,20,20],"mspt":2,"heap":{"used":${2L shl 30},"max":${4L shl 30},"afterGc":$heapAfterGc},
+           "tps":[$tps,20,20],"mspt":2,"heap":{"used":${2L shl 30},"max":${4L shl 30},"afterGc":$heapAfterGc},
            "system":{"total":${8L shl 30},"available":$sysAvail,"cpu":0.1,"processCpu":0.05,"cores":4}}"""
     )
 
@@ -76,6 +76,21 @@ class AlertsTest {
         assertTrue(a2.isEmpty()); assertTrue(s2.heapHigh)
         val (s3, a3) = Alerts.next(s2, Poll.Ok(status(heapAfterGc = (4L shl 30) * 70 / 100)), th, 3)
         assertEquals(listOf(AlertAction.Cancel(AlertIds.HEAP)), a3); assertTrue(!s3.heapHigh)
+    }
+
+    @Test fun tpsLowOnceThenRecoverWithMargin() {
+        val st = Alerts.next(AlertState(), Poll.Ok(status()), th, 0).first
+        val (s1, a1) = Alerts.next(st, Poll.Ok(status(tps = 17.5)), th, 1)
+        assertEquals(listOf("서버 TPS 낮음"), titles(a1))
+        val (s2, a2) = Alerts.next(s1, Poll.Ok(status(tps = 16.0)), th, 2)
+        assertTrue(a2.isEmpty())
+        val (s3, a3) = Alerts.next(s2, Poll.Ok(status(tps = 18.5)), th, 3)
+        assertTrue(a3.isEmpty()); assertTrue(s3.tpsLow)
+        val (s4, a4) = Alerts.next(s3, Poll.Ok(status(tps = 19.2)), th, 4)
+        assertEquals(listOf("서버 TPS 회복"), titles(a4)); assertTrue(!s4.tpsLow)
+        // 18 딱 맞으면 알림 없음, 0 이면 끔
+        assertTrue(Alerts.next(s4, Poll.Ok(status(tps = 18.0)), th, 5).second.isEmpty())
+        assertTrue(Alerts.next(st, Poll.Ok(status(tps = 5.0)), th.copy(tps = 0.0), 6).second.isEmpty())
     }
 
     @Test fun systemRamLow() {

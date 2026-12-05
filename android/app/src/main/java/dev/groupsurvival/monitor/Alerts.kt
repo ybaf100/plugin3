@@ -16,9 +16,12 @@ data class AlertState(
     val domainDown: Boolean = false,
     /** 도메인으로 접속은 되는데 상태 주소(감시용 포트)만 응답 없음 */
     val apiOnlyDown: Boolean = false,
+    /** 1분 평균 TPS 가 기준 아래 */
+    val tpsLow: Boolean = false,
 )
 
-data class Thresholds(val heapPercent: Int, val sysFreeMb: Int)
+/** tps: 1분 평균 TPS 가 이보다 낮으면 알림 (0 = 끔) */
+data class Thresholds(val heapPercent: Int, val sysFreeMb: Int, val tps: Double = 18.0)
 
 enum class Level { URGENT, WARNING, INFO }
 
@@ -36,11 +39,15 @@ object AlertIds {
     const val AUTH = 14
     const val DOMAIN = 15
     const val API = 16
+    const val TPS = 17
 }
 
 object Alerts {
     /** 연속으로 이만큼 실패하면 안 되는 것으로 봄 (일시적인 끊김은 무시) */
     const val FAILS_FOR_DOWN = 2
+
+    /** TPS 가 기준 + 이만큼 위로 올라와야 회복으로 봄 (기준 근처에서 알림이 계속 오가지 않게) */
+    const val TPS_RECOVER_MARGIN = 1.0
 
     /**
      * @param mc 도메인 접속 확인 결과 (도메인을 안 정했으면 null)
@@ -150,6 +157,17 @@ object Alerts {
                 } else if (!st.stalled && s.stalled) {
                     s = s.copy(stalled = false)
                     out += AlertAction.Show(AlertIds.STALL, Level.INFO, "서버 멈춤 풀림", "다시 정상적으로 돌아갑니다.")
+                }
+
+                // 1분 평균 TPS
+                if (th.tps > 0 && st.tps1 < th.tps && !s.tpsLow) {
+                    s = s.copy(tpsLow = true)
+                    out += AlertAction.Show(AlertIds.TPS, Level.WARNING, "서버 TPS 낮음",
+                        String.format(java.util.Locale.ROOT, "1분 평균 TPS %.1f (기준 %.0f 미만) · MSPT %.1f", st.tps1, th.tps, st.mspt))
+                } else if (s.tpsLow && (th.tps <= 0 || st.tps1 >= minOf(20.0, th.tps + TPS_RECOVER_MARGIN))) {
+                    s = s.copy(tpsLow = false)
+                    out += AlertAction.Show(AlertIds.TPS, Level.INFO, "서버 TPS 회복",
+                        String.format(java.util.Locale.ROOT, "1분 평균 TPS %.1f", st.tps1))
                 }
 
                 // 힙 RAM (마인크래프트에 준 RAM)

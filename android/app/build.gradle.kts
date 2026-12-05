@@ -13,8 +13,8 @@ android {
         applicationId = "dev.groupsurvival.monitor"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.3"
     }
 
     // 개인 배포용 서명 키 (저장소에 포함). 같은 키로 서명돼야 새 버전을 지우지 않고 덮어 설치할 수 있음

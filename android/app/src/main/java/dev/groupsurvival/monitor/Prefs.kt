@@ -42,6 +42,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("sysFreeMb", 500)
         set(v) = sp.edit().putInt("sysFreeMb", v.coerceIn(0, 65536)).apply()
 
+    /** 1분 평균 TPS 경고 기준 (0 = 끔) */
+    var tpsLow: Int
+        get() = sp.getInt("tpsLow", 18)
+        set(v) = sp.edit().putInt("tpsLow", v.coerceIn(0, 20)).apply()
+
     var monitoring: Boolean
         get() = sp.getBoolean("monitoring", false)
         set(v) = sp.edit().putBoolean("monitoring", v).apply()
@@ -69,6 +74,7 @@ class Prefs(context: Context) {
             mcFailCount = sp.getInt("a.mcFail", 0),
             domainDown = sp.getBoolean("a.domain", false),
             apiOnlyDown = sp.getBoolean("a.apiOnly", false),
+            tpsLow = sp.getBoolean("a.tps", false),
         )
         set(v) = sp.edit()
             .putInt("a.fail", v.failCount)
@@ -82,11 +88,12 @@ class Prefs(context: Context) {
             .putInt("a.mcFail", v.mcFailCount)
             .putBoolean("a.domain", v.domainDown)
             .putBoolean("a.apiOnly", v.apiOnlyDown)
+            .putBoolean("a.tps", v.tpsLow)
             .apply()
 
     val configured: Boolean get() = address.isNotBlank() && token.isNotBlank()
 
-    fun thresholds() = Thresholds(heapPercent = heapPercent, sysFreeMb = sysFreeMb)
+    fun thresholds() = Thresholds(heapPercent = heapPercent, sysFreeMb = sysFreeMb, tps = tpsLow.toDouble())
 }
 
 object StatusClient {

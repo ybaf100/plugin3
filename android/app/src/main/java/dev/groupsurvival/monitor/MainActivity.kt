@@ -208,7 +208,7 @@ private fun Dashboard(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { StatusHeader(poll, mc, status, lastOkAt, now) }
+        item { StatusHeader(poll, mc, status, lastOkAt, now, prefs.tpsLow) }
         if (prefs.mcAddress.isNotBlank()) item { DomainCard(prefs.mcAddress, mc) }
         if (status != null) {
             item {
@@ -264,7 +264,7 @@ private fun Dashboard(
 }
 
 @Composable
-private fun StatusHeader(poll: Poll?, mc: McResult?, status: ServerStatus?, lastOkAt: Long, now: Long) {
+private fun StatusHeader(poll: Poll?, mc: McResult?, status: ServerStatus?, lastOkAt: Long, now: Long, tpsWarn: Int) {
     val (color, title, detail) = when (poll) {
         null -> Triple(Idle, "확인 중…", "")
         is Poll.Fail if mc is McResult.Ok -> Triple(
@@ -281,7 +281,7 @@ private fun StatusHeader(poll: Poll?, mc: McResult?, status: ServerStatus?, last
             val s = poll.status
             when {
                 s.stalled -> Triple(Bad, "멈춤", "메인 스레드가 ${s.tickAgoMs / 1000}초째 멈춰 있음")
-                s.tps1 < 15 -> Triple(Warn, "느림", "TPS가 낮습니다")
+                tpsWarn > 0 && s.tps1 < tpsWarn -> Triple(Warn, "느림", String.format("1분 평균 TPS가 %d 미만입니다", tpsWarn))
                 else -> Triple(Good, "정상", "")
             }
         }
@@ -518,7 +518,7 @@ private fun MonitoringCard(prefs: Prefs) {
                 })
             }
             Text(
-                "알림: 서버 꺼짐 · 터짐(비정상 종료 후 재시작) · 멈춤 · RAM 부족",
+                "알림: 서버 꺼짐 · 터짐(비정상 종료 후 재시작) · 멈춤 · TPS 낮음 · RAM 부족",
                 style = MaterialTheme.typography.bodySmall,
             )
             if (!batteryOk) {
@@ -576,6 +576,7 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
     var interval by rememberSaveable { mutableStateOf(prefs.intervalSec.toString()) }
     var heap by rememberSaveable { mutableStateOf(prefs.heapPercent.toString()) }
     var sys by rememberSaveable { mutableStateOf(prefs.sysFreeMb.toString()) }
+    var tps by rememberSaveable { mutableStateOf(prefs.tpsLow.toString()) }
     var keepAwake by rememberSaveable { mutableStateOf(prefs.keepAwake) }
     var liveUpdate by rememberSaveable { mutableStateOf(prefs.liveUpdate) }
     var testResult by remember { mutableStateOf("") }
@@ -653,6 +654,9 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
             NumberField("마인크래프트 RAM 경고 (%)", heap, "정리(GC) 뒤에도 최대 RAM의 이만큼 이상 쓰면 알림 (50~99)") { heap = it }
         }
         item {
+            NumberField("TPS 경고 기준", tps, "1분 평균 TPS가 이보다 낮으면 알림, 1 이상 다시 오르면 회복 알림 (0 = 끔, 최대 20)") { tps = it }
+        }
+        item {
             NumberField("서버 컴퓨터 남은 RAM 경고 (MB)", sys, "서버 컴퓨터 전체 남은 RAM이 이보다 적으면 알림 (0 = 끔)") { sys = it }
         }
         item {
@@ -688,6 +692,7 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
                     interval.toIntOrNull()?.let { prefs.intervalSec = it }
                     heap.toIntOrNull()?.let { prefs.heapPercent = it }
                     sys.toIntOrNull()?.let { prefs.sysFreeMb = it }
+                    tps.toIntOrNull()?.let { prefs.tpsLow = it }
                     prefs.keepAwake = keepAwake
                     prefs.liveUpdate = liveUpdate
                     if (changedServer) prefs.alertState = AlertState()
