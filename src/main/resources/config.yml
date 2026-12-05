@@ -424,6 +424,20 @@ discord:
   # 오픈 안내 때 핑할 역할 ID (디스코드 개발자 모드 켜고 서버 설정 → 역할 → 역할 우클릭 → 역할 ID 복사)
   # everyone / here 도 가능. 비우면 핑 없음. 봇에게 "@everyone, @here, 모든 역할 멘션" 권한이 있거나 역할이 "누구나 멘션 허용"이어야 울림
   start-ping-role-id: "1210557854575099974"
+  # 서버 소식 채널 (비우면 안 보냄). 위의 봇 토큰을 그대로 씀, 핑 없음
+  # - 서버 켜짐·꺼짐: 오픈 status-quiet-before-open-minutes 분 전부터 (그 전에 준비하며 껐다 켜는 건 안 보냄)
+  #   갑자기 꺼졌거나(터짐) 멈춘 채 꺼졌다가 다시 켜지면 켜짐 대신 status-crash-message
+  #   터지는 순간에는 꺼짐 알림을 못 보냄 (플러그인이 종료될 틈이 없음) → 다음에 켜질 때 "다시 켜짐"으로 알 수 있음
+  # - 서버 오픈(1일차 시작)·일차 시작: {day} = 일차, {changes} = 그날 바뀌는 것 (월드보더·겉날개·경험치, 한 줄에 하나)
+  # - 일차와 상관없는 월드보더 확장 (gss border expand 등): {stage} = 단계, {change} = "5000x5000 → 7500x7500 (10분에 걸쳐 넓어짐)"
+  status-channel-id: ""
+  status-quiet-before-open-minutes: 60
+  status-start-message: "# 🟢 서버 켜짐"
+  status-stop-message: "# 🔴 서버 꺼짐"
+  status-crash-message: "# 🟠 서버 다시 켜짐\n서버가 예기치 않게 꺼졌다가 다시 켜졌습니다."
+  status-open-message: "# 🎉 서버 오픈\n지금부터 접속할 수 있습니다!\n{changes}"
+  status-day-message: "# 📅 {day}일차 시작\n{changes}"
+  status-border-message: "# 🧱 월드보더 {stage}단계\n{change}"
   start-message: "플레이어 닉네임 적으면 화이트리스트 등록됨"
   start-message-minutes-before: 180   # 3시간 전
 

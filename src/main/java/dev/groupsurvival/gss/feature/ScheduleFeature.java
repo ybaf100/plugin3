@@ -87,6 +87,13 @@ public final class ScheduleFeature implements Listener {
         return start != null;
     }
 
+    /** 일차가 시작될 때 (일차, 바뀌는 것 목록). 서버가 꺼져 있다 켜지며 여러 일차를 한꺼번에 따라잡으면 마지막 일차만 */
+    private java.util.function.BiConsumer<Integer, List<String>> onDayStart = (n, changes) -> { };
+
+    public void setOnDayStart(java.util.function.BiConsumer<Integer, List<String>> listener) {
+        this.onDayStart = listener;
+    }
+
     /** n일차 시작 시각 (1일차 = 오픈 시각). 일정이 꺼져 있으면 null */
     public ZonedDateTime dayStart(int n) {
         if (start == null || n < 1) return null;
@@ -183,6 +190,7 @@ public final class ScheduleFeature implements Listener {
         plugin.getLogger().info("[일차] " + n + "일차 시작" + (changes.isEmpty() ? "" : " (" + String.join(", ", changes) + ")"));
         log.write("시스템/일차.log", FileLog.line(n + "일차 시작" + (changes.isEmpty() ? "" : " (" + String.join(", ", changes) + ")")));
         if (announce) {
+            onDayStart.accept(n, List.copyOf(changes));
             plugin.getServer().broadcast(Component.text("[" + n + "일차] ", NamedTextColor.GOLD)
                     .append(Component.text(changes.isEmpty() ? n + "일차가 시작되었습니다" : String.join(" · ", changes), NamedTextColor.YELLOW)));
         }

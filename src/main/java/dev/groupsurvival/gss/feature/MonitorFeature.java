@@ -67,6 +67,11 @@ public final class MonitorFeature {
         this.stateFile = new File(plugin.getDataFolder(), "monitor-state.yml");
     }
 
+    /** 지난번 종료 상태: normal / crash / freeze / first */
+    public String previousShutdown() {
+        return previousShutdown;
+    }
+
     public static MonitorFeature current() {
         return current;
     }

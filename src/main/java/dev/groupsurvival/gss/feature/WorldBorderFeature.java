@@ -29,8 +29,8 @@ public final class WorldBorderFeature {
     private static final ZoneId KOREA = ZoneId.of("Asia/Seoul");
     private static final DateTimeFormatter FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
-    /** 단계 하나: 크기(한 변 길이)와 시작 시각 (null = 처음부터) */
-    public record Stage(int number, double size, ZonedDateTime at) {
+    /** 단계 하나: 크기(한 변 길이)와 시작 시각 (null = 처음부터), byDay = config 에서 day: 로 일차에 연결한 단계 */
+    public record Stage(int number, double size, ZonedDateTime at, boolean byDay) {
     }
 
     private final JavaPlugin plugin;
@@ -46,6 +46,34 @@ public final class WorldBorderFeature {
 
     public void setOnExpand(java.util.function.BiConsumer<Double, Double> listener) {
         this.onExpand = listener;
+    }
+
+    /** 단계가 바뀌어 넓어지기 시작할 때 (새 단계, 안내 글 "5000x5000 → 7500x7500 (10분에 걸쳐 넓어짐)") */
+    private java.util.function.BiConsumer<Stage, String> onStageChange = (stage, text) -> { };
+
+    public void setOnStageChange(java.util.function.BiConsumer<Stage, String> listener) {
+        this.onStageChange = listener;
+    }
+
+    /** 그 시각에 적용돼 있는 단계 */
+    public Stage stageInEffect(ZonedDateTime t) {
+        Stage found = null;
+        for (Stage stage : stages) if (stage.at() == null || !stage.at().isAfter(t)) found = stage;
+        return found;
+    }
+
+    /** 일차가 시작될 때 바뀌는 월드보더 (바뀌지 않으면 null). 첫날(previous == null)은 지금 크기 */
+    public String dayChange(ZonedDateTime dayStart, ZonedDateTime previousDayStart) {
+        Stage now = stageInEffect(dayStart);
+        if (now == null) return null;
+        if (previousDayStart == null) return "월드보더 " + format(now.size());
+        Stage before = stageInEffect(previousDayStart);
+        if (before == null || before.number() == now.number()) return null;
+        return "월드보더 " + growText(before.size(), now.size(), expandTicks);
+    }
+
+    private static String growText(double from, double to, long ticks) {
+        return format(from) + " → " + format(to) + (ticks > 0 ? " (" + duration(ticks) + "에 걸쳐 넓어짐)" : "");
     }
 
     public WorldBorderFeature(JavaPlugin plugin, FileLog log, ScheduleFeature schedule) {
@@ -82,7 +110,7 @@ public final class WorldBorderFeature {
                     continue;
                 }
             }
-            stages.add(new Stage(number, size.doubleValue(), at));
+            stages.add(new Stage(number, size.doubleValue(), at, raw.get("day") instanceof Number));
         }
         this.dataFile = new File(plugin.getDataFolder(), "data.yml");
         this.data = YamlConfiguration.loadConfiguration(dataFile);
@@ -173,6 +201,7 @@ public final class WorldBorderFeature {
         log.write("시스템/월드보더.log", "[" + now() + "] " + target.number() + "단계로 확장 시작 ("
                 + format(from) + " -> " + format(target.size()) + ", " + duration + ")");
         onExpand.accept(previousStageSize, target.size());
+        onStageChange.accept(target, growText(from, target.size(), expandTicks));
     }
 
     /**
@@ -192,7 +221,7 @@ public final class WorldBorderFeature {
         }
         ZonedDateTime now = ZonedDateTime.now(KOREA).withSecond(0).withNano(0);
         int number = stages.isEmpty() ? 1 : stages.get(stages.size() - 1).number() + 1;
-        stages.add(new Stage(number, size, now));
+        stages.add(new Stage(number, size, now, false));
         // config.yml 에도 저장 (재시작해도 유지)
         List<Map<String, Object>> list = new ArrayList<>();
         for (Map<?, ?> raw : plugin.getConfig().getMapList("world-border.stages")) {

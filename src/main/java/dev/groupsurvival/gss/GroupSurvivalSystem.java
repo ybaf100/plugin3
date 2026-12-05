@@ -118,6 +118,13 @@ public final class GroupSurvivalSystem extends JavaPlugin {
                     }, 20L);
                 });
             }
+            // day: 로 일차에 연결한 단계는 일차 알림에 같이 들어감 → 그 밖의 확장(gss border expand, at 으로 정한 단계)만 따로
+            border.setOnStageChange((stage, text) -> {
+                if (stage.byDay()) return;
+                getServer().getScheduler().runTask(this, () -> {
+                    if (discord != null) discord.borderChanged(stage.number(), text);
+                });
+            });
             border.start();
             WorldBorderFeature currentBorder = border;
             BorderLogFeature.setCurrentSize(() -> {
@@ -125,6 +132,19 @@ public final class GroupSurvivalSystem extends JavaPlugin {
                 return stage == null ? 0 : stage.size();
             });
         }
+        WorldBorderFeature borderForDays = border;
+        schedule.setOnDayStart((n, changes) -> {
+            List<String> all = new java.util.ArrayList<>();
+            if (borderForDays != null) {
+                String grow = borderForDays.dayChange(schedule.dayStart(n), n > 1 ? schedule.dayStart(n - 1) : null);
+                if (grow != null) all.add(grow);
+            }
+            all.addAll(changes);
+            // 서버가 켜지는 중이면 디스코드가 아직 없으므로 다음 틱에
+            getServer().getScheduler().runTask(this, () -> {
+                if (discord != null) discord.dayStarted(n, all);
+            });
+        });
         schedule.start();
         ServerStateFeature serverState = new ServerStateFeature(this, border, schedule);
         discord = new dev.groupsurvival.gss.feature.DiscordWhitelistFeature(this, fileLog);
@@ -224,6 +244,9 @@ public final class GroupSurvivalSystem extends JavaPlugin {
 
         noPlayerNameCompletion();
         getLogger().info("Group Survival System 활성화 완료");
+        // 서버가 다 켜진 뒤(첫 틱) 디스코드에 켜짐 알림. 지난번에 터졌으면 "다시 켜짐"
+        String previous = monitor.previousShutdown();
+        Bukkit.getScheduler().runTask(this, () -> discord.serverStarted(previous));
     }
 
     /**
@@ -243,7 +266,10 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (offlineBodies != null) offlineBodies.shutdown();
         if (borderLogs != null) borderLogs.save();
         if (lootSources != null) lootSources.shutdown();
-        if (discord != null) discord.shutdown();
+        if (discord != null) {
+            discord.serverStopping(); // 서버 꺼짐 알림 (status-channel-id)
+            discord.shutdown();
+        }
         if (bottleCampfire != null) bottleCampfire.stop();
         if (monitor != null) monitor.shutdown();
         if (stats != null) stats.shutdown();

@@ -56,6 +56,11 @@ public final class DiscordWhitelistFeature {
     private volatile long replyDeleteSeconds;
     private volatile boolean successReply;
     private volatile String startTitle = "";
+    /** 서버 켜짐·꺼짐 알림 채널과 문구 (채널이 비면 안 보냄) */
+    private volatile String statusChannel = "", statusStart = "", statusStop = "", statusCrash = "";
+    private volatile String statusOpen = "", statusDay = "", statusBorder = "";
+    /** 오픈 이 분 전까지는 켜짐·꺼짐 알림을 보내지 않음 (준비하며 껐다 켜는 것) */
+    private volatile long statusQuietMinutes = 60;
     /** 오픈 안내 때 핑할 역할 ID (everyone / here 도 가능, 비우면 핑 없음) */
     private volatile String pingRole = "";
     private volatile String startMessage = "";
@@ -127,6 +132,14 @@ public final class DiscordWhitelistFeature {
         replyDeleteSeconds = del <= 0 ? 30 : del; // 답장은 항상 지움 (예전 기본값 0 도 30초로)
         successReply = c.getBoolean("success-reply", false);
         startTitle = c.getString("start-title", DEFAULT_START_TITLE).trim();
+        statusChannel = c.getString("status-channel-id", "").trim();
+        statusStart = c.getString("status-start-message", "# 🟢 서버 켜짐").trim();
+        statusStop = c.getString("status-stop-message", "# 🔴 서버 꺼짐").trim();
+        statusCrash = c.getString("status-crash-message", "# 🟠 서버 다시 켜짐\n서버가 예기치 않게 꺼졌다가 다시 켜졌습니다.").trim();
+        statusOpen = c.getString("status-open-message", "# 🎉 서버 오픈\n지금부터 접속할 수 있습니다!\n{changes}").trim();
+        statusDay = c.getString("status-day-message", "# 📅 {day}일차 시작\n{changes}").trim();
+        statusBorder = c.getString("status-border-message", "# 🧱 월드보더 {stage}단계\n{change}").trim();
+        statusQuietMinutes = Math.max(0, c.getLong("status-quiet-before-open-minutes", 60));
         pingRole = c.getString("start-ping-role-id", DEFAULT_PING_ROLE).trim().replaceAll("[<@&>]", "");
         startMessage = c.getString("start-message", DEFAULT_START_MESSAGE).trim();
         startMessageMinutes = Math.max(0, c.getLong("start-message-minutes-before", 180));
@@ -177,6 +190,72 @@ public final class DiscordWhitelistFeature {
     public void shutdown() {
         stop();
         timer.shutdownNow();
+    }
+
+    // ───────────────────────── 서버 켜짐·꺼짐 알림 ─────────────────────────
+
+    /** 서버가 다 켜졌을 때 (previous: 지난번 종료 상태 normal / crash / freeze / first) */
+    public void serverStarted(String previous) {
+        if (quietBeforeOpen()) return;
+        boolean abnormal = "crash".equals(previous) || "freeze".equals(previous);
+        sendStatus(abnormal && !statusCrash.isEmpty() ? statusCrash : statusStart, false);
+    }
+
+    /** 서버가 꺼질 때 (플러그인 종료 중이라 보낼 때까지 최대 5초 기다림) */
+    public void serverStopping() {
+        if (quietBeforeOpen()) return;
+        sendStatus(statusStop, true);
+    }
+
+    /** 일차 시작 (1일차 = 서버 오픈). changes: 그날 바뀌는 것 (월드보더·겉날개·경험치) */
+    public void dayStarted(int day, List<String> changes) {
+        String list = changes.isEmpty() ? "" : "- " + String.join("\n- ", changes);
+        String text = (day == 1 ? statusOpen : statusDay).replace("{day}", String.valueOf(day)).replace("{changes}", list);
+        sendStatus(text.strip(), false);
+    }
+
+    /** 일차와 상관없는 월드보더 확장 (gss border expand 등) */
+    public void borderChanged(int stage, String change) {
+        sendStatus(statusBorder.replace("{stage}", String.valueOf(stage)).replace("{change}", change).strip(), false);
+    }
+
+    /** 오픈 status-quiet-before-open-minutes 분 전까지는 켜짐·꺼짐 알림을 안 보냄 */
+    private boolean quietBeforeOpen() {
+        java.time.ZonedDateTime open = openAt;
+        return open != null && java.time.ZonedDateTime.now(open.getZone()).isBefore(open.minusMinutes(statusQuietMinutes));
+    }
+
+    private void sendStatus(String text, boolean wait) {
+        String channel = statusChannel;
+        if (!enabled || token.isEmpty() || channel.isEmpty() || text.isEmpty()) return;
+        if (!channel.matches("\\d{15,25}")) {
+            problem("discord.status-channel-id 가 채널 ID(숫자) 형식이 아닙니다: " + channel, true);
+            return;
+        }
+        JsonObject body = new JsonObject();
+        body.addProperty("content", text);
+        JsonObject mentions = new JsonObject();
+        mentions.add("parse", new JsonArray()); // 아무도 핑하지 않음
+        body.add("allowed_mentions", mentions);
+        HttpRequest req = request("/channels/" + channel + "/messages").timeout(Duration.ofSeconds(5))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build();
+        Consumer<HttpResponse<String>> check = r -> {
+            if (r.statusCode() / 100 != 2) problem("서버 켜짐·꺼짐 알림 실패 HTTP " + r.statusCode() + " " + r.body()
+                    + " (status-channel-id 와 봇의 그 채널 메시지 보내기 권한 확인)", true);
+        };
+        if (wait) {
+            try {
+                check.accept(http.send(req, HttpResponse.BodyHandlers.ofString()));
+            } catch (IOException | InterruptedException | RuntimeException e) {
+                problem("서버 꺼짐 알림을 보내지 못했습니다 (" + e + ")", true);
+            }
+        } else {
+            http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).whenComplete((r, error) -> {
+                if (error != null) problem("서버 켜짐 알림을 보내지 못했습니다 (" + error + ")", true);
+                else check.accept(r);
+            });
+        }
     }
 
     /** 콘솔 gss discord reload: config.yml 의 discord 부분만 다시 읽고 다시 연결 (서버 재시작 필요 없음) */
