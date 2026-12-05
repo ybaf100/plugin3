@@ -56,6 +56,8 @@ public final class DiscordWhitelistFeature {
     private volatile long replyDeleteSeconds;
     private volatile boolean successReply;
     private volatile String startTitle = "";
+    /** 오픈 안내 때 핑할 역할 ID (everyone / here 도 가능, 비우면 핑 없음) */
+    private volatile String pingRole = "";
     private volatile String startMessage = "";
     private volatile long startMessageMinutes = 60;
     /** 오픈 시각 (server-state.open-at, 한국시간). 이 시각 start-message-minutes 분 전에 안내를 한 번 보냄 */
@@ -107,7 +109,7 @@ public final class DiscordWhitelistFeature {
             if (now.isBefore(open.minusMinutes(startMessageMinutes)) || !now.isBefore(open)) return; // 아직 이르거나 이미 오픈함
             announcedFor = key;
             saveLinks();
-            post(announcement(), null);
+            postAnnouncement();
             plugin.getLogger().info("디스코드 봇: 오픈 전 화이트리스트 안내를 보냈습니다");
         } catch (RuntimeException e) {
             plugin.getLogger().warning("디스코드 봇: 오픈 안내 오류 " + e);
@@ -125,6 +127,7 @@ public final class DiscordWhitelistFeature {
         replyDeleteSeconds = del <= 0 ? 30 : del; // 답장은 항상 지움 (예전 기본값 0 도 30초로)
         successReply = c.getBoolean("success-reply", false);
         startTitle = c.getString("start-title", DEFAULT_START_TITLE).trim();
+        pingRole = c.getString("start-ping-role-id", DEFAULT_PING_ROLE).trim().replaceAll("[<@&>]", "");
         startMessage = c.getString("start-message", DEFAULT_START_MESSAGE).trim();
         startMessageMinutes = Math.max(0, c.getLong("start-message-minutes-before", 180));
         openAt = null;
@@ -478,6 +481,7 @@ public final class DiscordWhitelistFeature {
         });
     }
 
+    static final String DEFAULT_PING_ROLE = "1210557854575099974"; // 오픈 안내 때 핑할 참가자 역할
     static final String DEFAULT_START_TITLE = "📢 화이트리스트 등록 시작";
     static final String DEFAULT_START_MESSAGE = "플레이어 닉네임 적으면 화이트리스트 등록됨";
 
@@ -487,6 +491,14 @@ public final class DiscordWhitelistFeature {
     }
 
     /** 오픈 안내 글 ({open} = 오픈 시각) */
+    /** 오픈 안내를 채널에 보냄 (start-ping-role-id 가 있으면 맨 위에 그 역할 핑) */
+    private void postAnnouncement() {
+        String role = pingRole;
+        String ping = role.isEmpty() ? "" : role.equalsIgnoreCase("everyone") ? "@everyone"
+                : role.equalsIgnoreCase("here") ? "@here" : "<@&" + role + ">";
+        post(ping.isEmpty() ? announcement() : ping + "\n" + announcement(), null, null, 0, role.isEmpty() ? null : role);
+    }
+
     private String announcement() {
         java.time.ZonedDateTime open = openAt;
         String when = open == null ? "" : open.format(java.time.format.DateTimeFormatter.ofPattern("M월 d일 HH:mm"));
@@ -512,7 +524,7 @@ public final class DiscordWhitelistFeature {
             return;
         }
         String message = text == null || text.isBlank()
-                ? (startMessage.isEmpty() ? "[테스트] 디스코드 봇 테스트 메시지" : "[테스트]\n" + announcement())
+                ? (startMessage.isEmpty() ? "[테스트] 디스코드 봇 테스트 메시지" : "[테스트] (역할 핑은 실제 안내 때만)\n" + announcement())
                 : "[테스트] " + text.trim();
         out.accept("[GSS] 디스코드 채널 " + channelId + " 에 보내는 중: " + message);
         post(message, null, result -> plugin.getServer().getScheduler().runTask(plugin, () -> {
@@ -526,10 +538,22 @@ public final class DiscordWhitelistFeature {
 
     /** deleteAfter 초 뒤 지움 (0 = 안 지움) */
     private void post(String content, String mentionUser, Consumer<String> result, long deleteAfter) {
+        post(content, mentionUser, result, deleteAfter, null);
+    }
+
+    /** pingRole: 핑을 허용할 역할 ID 또는 everyone / here (null 이면 역할·전체 핑 막음) */
+    private void post(String content, String mentionUser, Consumer<String> result, long deleteAfter, String pingRole) {
         JsonObject body = new JsonObject();
         body.addProperty("content", content);
         JsonObject mentions = new JsonObject();
-        mentions.add("parse", new JsonArray());
+        JsonArray parse = new JsonArray();
+        if (pingRole != null && (pingRole.equalsIgnoreCase("everyone") || pingRole.equalsIgnoreCase("here"))) parse.add("everyone");
+        mentions.add("parse", parse);
+        if (pingRole != null && !parse.contains(new com.google.gson.JsonPrimitive("everyone"))) {
+            JsonArray roles = new JsonArray();
+            roles.add(pingRole);
+            mentions.add("roles", roles);
+        }
         if (mentionUser != null) {
             JsonArray users = new JsonArray();
             users.add(mentionUser);

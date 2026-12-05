@@ -443,7 +443,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 
 ### 디스코드 화이트리스트 봇
 - 플러그인이 직접 디스코드 봇을 돌립니다. 정해진 채널에 마인크래프트 닉네임만 쓰면 화이트리스트에 등록되고 **그 메시지에 ✅ 반응**이 달립니다. 등록이 안 되면 봇이 `@멘션`으로 이유를 답장하고 **30초 뒤 그 답장을 지웁니다** (`discord.reply-delete-seconds`, 답장에는 닉네임을 적지 않음).
-- **오픈 3시간 전**(`server-state.open-at` 기준, `discord.start-message-minutes-before`)에 채널에 안내 글을 한 번 보냅니다 (`discord.start-title` 큰 제목 + `discord.start-message` 본문, `{open}`은 오픈 시각, 본문을 비우면 안 보냄). 보낸 기록이 `discord-links.yml`에 남아 재시작해도 다시 보내지 않고, 오픈 시각을 바꾸면 새 시각 기준으로 다시 보냅니다. 그 3시간 사이에 서버가 꺼져 있었다면 오픈 전에 켜지는 순간 보내고, 오픈이 지나면 보내지 않습니다.
+- **오픈 3시간 전**(`server-state.open-at` 기준, `discord.start-message-minutes-before`)에 채널에 안내 글을 한 번 보냅니다 (`discord.start-title` 큰 제목 + `discord.start-message` 본문, `discord.start-ping-role-id`에 역할 ID를 넣으면 그 역할 핑(`everyone`/`here`도 가능), `{open}`은 오픈 시각, 본문을 비우면 안 보냄). 보낸 기록이 `discord-links.yml`에 남아 재시작해도 다시 보내지 않고, 오픈 시각을 바꾸면 새 시각 기준으로 다시 보냅니다. 그 3시간 사이에 서버가 꺼져 있었다면 오픈 전에 켜지는 순간 보내고, 오픈이 지나면 보내지 않습니다.
 - **닉네임 등록은 이 안내 시각(오픈 3시간 전)부터 받습니다.** 그 전에 채널에 쓴 메시지는 무시합니다(반응·답장 없음). `gss discord`에 등록을 받는 중인지 나옵니다.
 - 봇 글은 디스코드 마크다운으로 꾸며서 보냅니다: 안내는 `# 📢 화이트리스트 등록 시작` 제목 + 본문, 답장은 `## ✅ 등록 완료` / `## ❌ 없는 닉네임` / `## ⚠️ 닉네임 형식이 아님` / `## ☑️ 이미 등록됨` / `## ⛔ 등록할 수 없음` 제목 + `@멘션 이유`.
 - 반응 권한이 없으면 ✅ 대신 글로 답장합니다. `discord.success-reply: true`면 성공 때도 글로 답장합니다.
