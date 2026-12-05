@@ -50,6 +50,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
     private dev.groupsurvival.gss.feature.DiscordWhitelistFeature discord;
     private dev.groupsurvival.gss.feature.BottleCampfireFeature bottleCampfire;
     private dev.groupsurvival.gss.feature.MonitorFeature monitor;
+    private dev.groupsurvival.gss.stats.PlayerStatsFeature stats;
 
     @Override
     public void onEnable() {
@@ -165,6 +166,12 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             new GroupLogFeature(this, fileLog,
                     getConfig().getBoolean("group-log.ignore-safe-zone", true) ? safeZone::isInZone : loc -> false).start();
         }
+        if (getConfig().getBoolean("stats.enabled", true)) {
+            // 플레이어별 통계 (관리자 전용 파일: logs/플레이어/<닉네임>/)
+            stats = new dev.groupsurvival.gss.stats.PlayerStatsFeature(this, fileLog, schedule::currentDay, safeZone::isInZone);
+            register(stats);
+            stats.start();
+        }
         if (getConfig().getBoolean("offline-body.enabled", true)) {
             offlineBodies = new OfflineBodyFeature(this, fileLog, safeZone::isInZone, heads);
             register(offlineBodies);
@@ -213,6 +220,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (discord != null) discord.shutdown();
         if (bottleCampfire != null) bottleCampfire.stop();
         if (monitor != null) monitor.shutdown();
+        if (stats != null) stats.shutdown();
         if (PacketEvents.getAPI() != null) {
             for (PacketListenerCommon listener : packetListeners) {
                 PacketEvents.getAPI().getEventManager().unregisterListener(listener);

@@ -373,6 +373,20 @@ join-notice:
     [title] &6&lGroup Survival V
     [subtitle] &e%day_text%
 
+stats:
+  # 플레이어별 통계 (관리자만 보는 파일. 플레이어에게는 보이지 않음)
+  #   plugins/GroupSurvivalSystem/logs/플레이어/<닉네임>/통계.txt   요약 (나갈 때·5분마다·gss stats <닉네임>)
+  #   logs/플레이어/<닉네임>/타임라인.log · 스폰.log · 사망.log
+  #   logs/플레이어/결산.txt   전체 순위 (gss stats 결산)
+  #   누적 값은 plugins/GroupSurvivalSystem/stats/<uuid>.yml
+  enabled: true
+  # 위치·플레이타임 등을 확인하는 간격 (초)
+  sample-seconds: 10
+  # 이 거리(칸) 안에 같이 있으면 "함께 있었던 시간"으로 셈
+  near-distance: 48
+  # 이 시간(분) 동안 전혀 안 움직이면 잠수로 셈
+  afk-minutes: 2
+
 monitor:
   # 휴대폰 감시 앱(GSS 모니터)이 서버 자원을 읽어 가는 주소 (http://서버주소:port/status)
   # 보내는 것: TPS, RAM, CPU, 디스크, 청크/엔티티 수, 가동 시간, 지난번 종료가 정상이었는지

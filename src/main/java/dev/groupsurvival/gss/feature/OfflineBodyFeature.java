@@ -261,6 +261,7 @@ public final class OfflineBodyFeature implements Listener {
         player.setExp(0f);
         debug("몸 생성: " + body.name + " 아이템 " + countItems(body) + "개, 레벨 " + body.level + ", 마네킹 " + body.mannequin);
         log.write("시스템/교전종료.log", FileLog.line(player, loc, "교전 중 접속 종료 (잠든 몸이 남음)"));
+        dev.groupsurvival.gss.stats.PlayerStatsFeature.bodyCreated(player);
     }
 
     private static double value(Player player, Attribute attribute) {
@@ -280,6 +281,7 @@ public final class OfflineBodyFeature implements Listener {
         Player player = event.getPlayer();
         Body body = bodies.remove(player.getUniqueId());
         if (body == null) return;
+        dev.groupsurvival.gss.stats.PlayerStatsFeature.bodyRecovered(player.getUniqueId());
         debug("다시 접속: " + body.name + " killed=" + body.killed + " 아이템 " + countItems(body) + "개");
         closeViewers(body);
         removeEntities(body);
@@ -487,6 +489,7 @@ public final class OfflineBodyFeature implements Listener {
         if (body == null) return;
         event.setCancelled(true);
         event.getPlayer().openInventory(body.inventory);
+        dev.groupsurvival.gss.stats.PlayerStatsFeature.bodyLooted(body.owner, body.name, event.getPlayer());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -554,6 +557,7 @@ public final class OfflineBodyFeature implements Listener {
                 "사망 (교전 중 접속 종료 후 잠든 몸" + (killer != null ? ", " + killer.getName() + "에게" : "") + ")"));
         log.write("시스템/교전종료.log", FileLog.line(body.name, event.getEntity().getLocation(),
                 "잠든 몸이 죽음" + (killer != null ? " (" + killer.getName() + ")" : "")));
+        dev.groupsurvival.gss.stats.PlayerStatsFeature.bodyKilled(body.owner, body.name, killer);
         save();
     }
 

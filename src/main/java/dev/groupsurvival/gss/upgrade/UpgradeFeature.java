@@ -543,6 +543,7 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
         };
         log.write(file, FileLog.line(player, player.getLocation(),
                 track.name() + " " + level + "->" + next + " " + action));
+        dev.groupsurvival.gss.stats.PlayerStatsFeature.upgraded(player, track.name() + " " + level + "→" + next + " " + action);
         sound(player, Sound.UI_TOAST_CHALLENGE_COMPLETE, 0.7f, 1.0f);
         ActionBars.send(player, Component.text(isUnlock(track, level)
                 ? track.nameObject() + " 해금했습니다!"

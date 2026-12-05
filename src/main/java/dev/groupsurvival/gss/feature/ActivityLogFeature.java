@@ -77,7 +77,7 @@ public final class ActivityLogFeature implements Listener {
         if (color != null) log.write("시스템/침대/" + color + ".log", line);
     }
 
-    private static String bedColor(Material bed) {
+    public static String bedColor(Material bed) {
         String name = bed.name(); // 예: LIGHT_BLUE_BED
         String dye = name.substring(0, name.length() - "_BED".length());
         try {
