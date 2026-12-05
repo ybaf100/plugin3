@@ -257,12 +257,13 @@ health-upgrade:
     "15": { HEART_OF_THE_SEA: 1, SPONGE: 4, NAUTILUS_SHELL: 4, TURTLE_SCUTE: 1 }
     "16": { NETHERITE_INGOT: 1, NETHERITE_UPGRADE_SMITHING_TEMPLATE: 1, ENDER_EYE: 16 }
     "17": { DRAGON_BREATH: 32, DRAGON_HEAD: 1, ELYTRA: 1, SHULKER_SHELL: 8 }
-    "18": { TOTEM_OF_UNDYING: 2, VEX_ARMOR_TRIM_SMITHING_TEMPLATE: 1, "#border_logs": 1 }
+    "18": { TOTEM_OF_UNDYING: 2, OMINOUS_BOTTLE: 3, "#border_logs": 1 }       # 불길한 병 = 약탈자 대장 (재생됨)
     "19": { BEACON: 1, CONDUIT: 1, DIAMOND: 8, "ENCHANTED_BOOK@channeling": 1 }
     "20": { ECHO_SHARD: 4, SCULK_CATALYST: 1, OMINOUS_TRIAL_KEY: 4 }
     "21": { PIGLIN_HEAD: 1, TRIDENT: 1, HEAVY_CORE: 1 }
     # 음반: 유황 동굴이 있으면 Bounce, 없으면 Creator (불길한 금고)
-    "22": { SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: 1, ENCHANTED_GOLDEN_APPLE: 1, "MUSIC_DISC_BOUNCE?sulfur": 1, "MUSIC_DISC_CREATOR?!sulfur": 1, MUSIC_DISC_RELIC: 1 }
+    # 네더의 별 = 위더 (재생됨)
+    "22": { NETHER_STAR: 1, ENCHANTED_GOLDEN_APPLE: 1, "MUSIC_DISC_BOUNCE?sulfur": 1, "MUSIC_DISC_CREATOR?!sulfur": 1, MUSIC_DISC_RELIC: 1 }
   # 맵(월드보더 안)에서 다 떨어질 수 있는 재료의 대체 재료. 소진 처리하면 그 재료 대신 대체 재료가 필요함
   # 소진 처리: 콘솔 "gss exhausted add <재료>" (예: gss exhausted add HEART_OF_THE_SEA), 해제는 remove
   # 대체 재료는 계속 구할 수 있는 것 (몹 리스폰, 주민 거래, 보더가 없는 네더)
@@ -271,10 +272,8 @@ health-upgrade:
     "#distinct_sherds": { BRICKS: 16 }                                     # 고고학 → 벽돌
     HEART_OF_THE_SEA: { NAUTILUS_SHELL: 8, PRISMARINE_CRYSTALS: 16 }       # 묻힌 보물 → 드라운드·낚시, 가디언
     SPONGE: { PRISMARINE_SHARD: 32 }                                       # 엘더 가디언 → 가디언
-    VEX_ARMOR_TRIM_SMITHING_TEMPLATE: { OMINOUS_BOTTLE: 3 }                # 삼림 대저택 → 습격 대장
     CONDUIT: { SEA_LANTERN: 16, NAUTILUS_SHELL: 8 }                        # 바다의 심장이 필요 → 바다 재료
     ECHO_SHARD: { WITHER_SKELETON_SKULL: 2 }                               # 고대 도시 → 네더 요새
-    SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: { NETHERITE_INGOT: 2 }           # 고대 도시 → 네더
     MUSIC_DISC_RELIC: { MUSIC_DISC_PIGSTEP: 1 }                            # 오솔길 유적 → 보루 잔해(네더)
     MUSIC_DISC_BOUNCE: { MUSIC_DISC_PIGSTEP: 1 }                           # 폐광 → 보루 잔해(네더)
   # 도전과제 조건 (재료는 미리 넣을 수 있지만, 조건을 채워야 강화 버튼이 눌림)
@@ -439,9 +438,7 @@ exhaustion:
   sources:
     HEART_OF_THE_SEA: [buried_treasure]
     SPONGE: [monument]
-    VEX_ARMOR_TRIM_SMITHING_TEMPLATE: [mansion]
     ECHO_SHARD: [ancient_city]
-    SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: [ancient_city]
     MUSIC_DISC_RELIC: [trail_ruins]
     MUSIC_DISC_BOUNCE: [mineshaft, mineshaft_mesa]
     ABANDONED_CAMP_MAP: ["abandoned_camp_*"]
@@ -458,8 +455,6 @@ exhaustion:
     loot-tables:
       HEART_OF_THE_SEA: [chests/buried_treasure]
       ECHO_SHARD: [chests/ancient_city]
-      SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE: [chests/ancient_city]
-      VEX_ARMOR_TRIM_SMITHING_TEMPLATE: [chests/woodland_mansion]
       MUSIC_DISC_RELIC: [archaeology/trail_ruins_rare]
       MUSIC_DISC_BOUNCE: [chests/abandoned_mineshaft]
       ABANDONED_CAMP_MAP: [chests/abandoned_camp_common_chest]

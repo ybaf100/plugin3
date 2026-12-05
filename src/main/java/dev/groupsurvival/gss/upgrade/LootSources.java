@@ -106,8 +106,6 @@ public final class LootSources implements Listener {
         }
         names.put("HEART_OF_THE_SEA", "바다의 심장");
         names.put("ECHO_SHARD", "메아리 조각");
-        names.put("SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE", "침묵 형판");
-        names.put("VEX_ARMOR_TRIM_SMITHING_TEMPLATE", "벡스 형판");
         names.put("MUSIC_DISC_RELIC", "음반 Relic");
         names.put("MUSIC_DISC_BOUNCE", "음반 Bounce");
         names.put("ABANDONED_CAMP_MAP", "야영지 지도");

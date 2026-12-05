@@ -261,6 +261,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         boolean migrated = migrateOldHealthSteps(config);
         migrated |= migrateDaySchedule(config);
         migrated |= migrateOldHasteSteps(config);
+        migrated |= migrateTrimTemplates(config);
         // 디스코드 오픈 안내: 예전 기본값 1시간 전 → 3시간 전
         if (config.isSet("discord.start-message-minutes-before") && config.getLong("discord.start-message-minutes-before") == 60) {
             config.set("discord.start-message-minutes-before", 180);
@@ -334,6 +335,42 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         config.set("health-upgrade.steps", null); // 아래에서 새 기본 재료표가 통째로 들어감
         getLogger().info("체력 강화 재료표가 예전 기본값이라 새 재료표로 바꿨습니다 (직접 고친 재료표는 바꾸지 않음)");
         return true;
+    }
+
+    /**
+     * 벡스·침묵 갑옷 장식 형판(맵에서 다 떨어지는 재료)을 재생되는 재료로 바꿈:
+     * 18 → 19 벡스 형판 → 불길한 병 3, 22 → 23 침묵 형판 → 네더의 별 1. 대체 재료·소진 감지 설정에서도 뺌
+     */
+    private boolean migrateTrimTemplates(org.bukkit.configuration.file.FileConfiguration config) {
+        boolean changed = false;
+        String vex = "VEX_ARMOR_TRIM_SMITHING_TEMPLATE", silence = "SILENCE_ARMOR_TRIM_SMITHING_TEMPLATE";
+        String p = "health-upgrade.steps.";
+        if (config.isSet(p + "18." + vex)) {
+            config.set(p + "18." + vex, null);
+            if (!config.isSet(p + "18.OMINOUS_BOTTLE")) config.set(p + "18.OMINOUS_BOTTLE", 3);
+            getLogger().info("체력 강화 18 → 19: 벡스 갑옷 장식 형판 → 불길한 병 3개로 바꿨습니다 (재생되는 재료)");
+            changed = true;
+        }
+        if (config.isSet(p + "22." + silence)) {
+            config.set(p + "22." + silence, null);
+            if (!config.isSet(p + "22.NETHER_STAR")) config.set(p + "22.NETHER_STAR", 1);
+            getLogger().info("체력 강화 22 → 23: 침묵 갑옷 장식 형판 → 네더의 별 1개로 바꿨습니다 (재생되는 재료)");
+            changed = true;
+        }
+        for (String path : new String[]{"health-upgrade.alternatives.", "exhaustion.sources.", "exhaustion.auto.loot-tables."}) {
+            for (String item : new String[]{vex, silence}) {
+                if (config.isSet(path + item)) {
+                    config.set(path + item, null);
+                    changed = true;
+                }
+            }
+        }
+        java.util.List<String> items = new java.util.ArrayList<>(config.getStringList("exhaustion.items"));
+        if (items.removeIf(i -> i.equalsIgnoreCase(vex) || i.equalsIgnoreCase(silence))) {
+            config.set("exhaustion.items", items);
+            changed = true;
+        }
+        return changed;
     }
 
     /** 성급함 재료표가 예전 기본값(다이아 64개, 회복 나침반·드래곤 머리) 그대로이면 새 기본 재료표로 바꿈 */
