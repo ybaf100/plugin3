@@ -51,6 +51,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
     private dev.groupsurvival.gss.feature.BottleCampfireFeature bottleCampfire;
     private dev.groupsurvival.gss.feature.MonitorFeature monitor;
     private dev.groupsurvival.gss.stats.PlayerStatsFeature stats;
+    private dev.groupsurvival.gss.upgrade.LootSources lootSources;
 
     @Override
     public void onEnable() {
@@ -82,6 +83,12 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         }
         upgrades = new UpgradeFeature(this, fileLog, effects, nightVision);
         register(upgrades);
+        // 소진 재료 자동 감지 (출처 상자가 다 열렸는지). 원목 기록과 같은 청크 검사를 씀
+        lootSources = new dev.groupsurvival.gss.upgrade.LootSources(this);
+        if (borderLogs != null && getConfig().getBoolean("exhaustion.auto.enabled", true)) {
+            register(lootSources);
+            lootSources.start();
+        }
         for (String command : new String[]{"강화", "체력강화", "성급함강화", "포화강화", "성급함"}) {
             Objects.requireNonNull(getCommand(command)).setExecutor(upgrades);
         }
@@ -223,6 +230,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (upgrades != null) upgrades.closeAll();
         if (offlineBodies != null) offlineBodies.shutdown();
         if (borderLogs != null) borderLogs.save();
+        if (lootSources != null) lootSources.shutdown();
         if (discord != null) discord.shutdown();
         if (bottleCampfire != null) bottleCampfire.stop();
         if (monitor != null) monitor.shutdown();

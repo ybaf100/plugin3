@@ -48,7 +48,7 @@ public final class BorderLogFeature implements Listener {
         TRACKED = List.copyOf(all);
     }
 
-    private static final int SCAN_VERSION = 5; // 5: 소진 재료 출처 구조물 위치 기록 // 4: 가장 가까운 위치(거리)까지 기록 // 기록 대상이 늘면 올림 (이미 검사한 청크도 다시 검사)
+    private static final int SCAN_VERSION = 6; // 6: 소진 감지용 출처 상자 기록 // 5: 소진 재료 출처 구조물 위치 기록 // 4: 가장 가까운 위치(거리)까지 기록 // 기록 대상이 늘면 올림 (이미 검사한 청크도 다시 검사)
     /** 지금까지 발견된 원목 (강화 재료에서 읽음) */
     private static final Set<Material> found = ConcurrentHashMap.newKeySet();
 
@@ -102,6 +102,14 @@ public final class BorderLogFeature implements Listener {
     }
 
     /** 지금 판단 범위의 절반 (보더가 기준 단계보다 넓어지면 함께 넓어짐) */
+    public static double centerX() {
+        return centerX;
+    }
+
+    public static double centerZ() {
+        return centerZ;
+    }
+
     public static double judgeHalf() {
         return Math.max(baseSize, currentSize.getAsDouble()) / 2;
     }
@@ -239,6 +247,7 @@ public final class BorderLogFeature implements Listener {
             String pos = (int) box.getCenterX() + "," + (int) box.getCenterZ();
             if (structures.computeIfAbsent(key, k -> ConcurrentHashMap.newKeySet()).add(pos)) structuresChanged = true;
         }
+        dev.groupsurvival.gss.upgrade.LootSources.scanChunk(chunk);
         pdc.set(scanKey, PersistentDataType.INTEGER, SCAN_VERSION);
         scanned++;
         dirty = true;

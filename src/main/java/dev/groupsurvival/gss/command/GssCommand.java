@@ -122,7 +122,7 @@ public final class GssCommand implements CommandExecutor {
                 sender.sendMessage("        gss stats <닉네임|결산>  (플레이어 통계 요약 / 전체 순위 → logs/플레이어/)");
                 sender.sendMessage("        gss monitor [newtoken]  (휴대폰 감시 앱 주소·토큰 확인 / 토큰 새로 만들기)");
                 sender.sendMessage("        gss notice [reload]  (접속 공지 보기 / Gist 에서 다시 받아오기)");
-                sender.sendMessage("        gss exhausted <add|remove|list|recheck> [재료]  (맵에서 다 떨어진 강화 재료 → 대체 재료)");
+                sender.sendMessage("        gss exhausted <add|remove|list|recheck|status> [재료]  (맵에서 다 떨어진 강화 재료 → 대체 재료, status = 자동 감지 현황)");
                 sender.sendMessage("        gss logs [scan]  (월드보더 안에서 발견된 원목 종류 / 이미 생성된 청크 검사)");
             }
         }
@@ -156,6 +156,11 @@ public final class GssCommand implements CommandExecutor {
                 if (restored.isEmpty()) sender.sendMessage("[GSS] 새로 복구된 소진 재료가 없습니다.");
                 else restored.forEach(sender::sendMessage);
                 dev.groupsurvival.gss.upgrade.Exhaustion.pendingReport().forEach(sender::sendMessage);
+            }
+            case "status" -> {
+                var loot = dev.groupsurvival.gss.upgrade.LootSources.current();
+                if (loot == null) sender.sendMessage("[GSS] 소진 자동 감지가 꺼져 있습니다 (exhaustion.auto.enabled, border-logs.enabled)");
+                else loot.status().forEach(sender::sendMessage);
             }
             default -> {
                 java.util.List<String> list = dev.groupsurvival.gss.upgrade.Exhaustion.list();

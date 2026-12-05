@@ -13,7 +13,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * 맵에서 다 떨어진(소진된) 강화 재료 목록.
  * - 소진된 재료는 각 강화의 alternatives 에 정한 대체 재료로 바뀜
- * - 지금은 관리자가 콘솔에서 표시 (gss exhausted add|remove|list). 자동 감지는 다음 업데이트 예정
+ * - 관리자가 콘솔에서 표시 (gss exhausted add|remove|list), 또는 LootSources 가 출처 상자가 다 열린 것을 감지
  * - linked: A 가 소진되면 B 도 소진된 것으로 봄 (예: 바다의 심장 → 전달체)
  * - sources: 재료가 나오는 구조물. 소진 처리한 뒤 월드보더가 넓어져 새 지역(소진 처리 때의 판단 범위 밖)에서
  *   그 구조물이 발견되면 자동으로 소진 해제 (원래 재료로 돌아감). 출처가 없는 재료는 직접 확인해야 함
@@ -69,6 +69,11 @@ public final class Exhaustion {
         if (items.contains(k)) return true;
         String source = linked.get(k);
         return source != null && items.contains(source);
+    }
+
+    /** 콘솔·소진.log 로 알림 */
+    public static void report(String line) {
+        reporter.accept(line);
     }
 
     public static void setReporter(java.util.function.Consumer<String> out) {

@@ -83,6 +83,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `gss notice [reload]` | 지금 접속 공지 보기 / Gist 에서 바로 다시 받아오기 |
 | `gss exhausted <add\|remove\|list> [재료]` | 맵에서 다 떨어진 강화 재료를 소진 처리 → 대체 재료로 바뀜 |
 | `gss exhausted recheck` | 소진 재료가 넓어진 지역에서 다시 생겼는지 지금 확인 (보통은 자동) |
+| `gss exhausted status` | 소진 자동 감지 현황 (재료별 출처 상자 수, 열린 수, 검사한 청크 비율) |
 | `gss logs` | 월드보더 안에서 발견된 원목 종류, 검사한 청크 수 |
 | `gss logs scan` | 이미 생성된 청크를 불러와 원목 검사 (Chunky 로 미리 생성해 둔 뒤 한 번) |
 | `gss discord` | 디스코드 봇 연결 상태, 채널, 등록된 계정 수, 마지막 문제(토큰·권한 오류 등) |
@@ -210,7 +211,13 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | 음반 Relic | 음반 Pigstep 1 | 오솔길 유적 고고학 |
 | 음반 Bounce | 음반 Pigstep 1 | 폐광 상자 |
 
-- 지금은 관리자가 콘솔에서 소진 처리합니다: `gss exhausted add <재료>` (예: `gss exhausted add HEART_OF_THE_SEA`), 해제 `gss exhausted remove <재료>`, 목록 `gss exhausted list`. 자동 감지는 다음 업데이트 예정입니다.
+- **자동 감지**: 판단 범위(원목 기록과 같은 범위) 안의 출처(아직 안 열린 상자·수상한 모래/자갈·상자 광산 수레, 스펀지는 엘더 가디언)를 청크가 처음 검사될 때 기록하고, 열리면(아이템이 생성되면) 지웁니다. 출처가 모두 열리면:
+  - **바다의 심장**(묻힌 보물 상자마다 반드시 1개) + 판단 범위 청크를 100% 검사함 → **자동 소진 처리**, 게임 안에 공지. 보더가 넓어져 새 출처가 생기면 자동 해제.
+  - 그 밖의 재료(메아리 조각, 형판, 음반, 도자기 조각, 야영지 지도, 스펀지는 확률로 나오거나 블록으로도 있음) → 콘솔과 `소진.log`에 **"[소진된 것 같음]"**으로만 알림. 확인 후 직접 `gss exhausted add <재료>`.
+  - 판단 범위 청크를 95% 넘게 검사하기 전(Chunky 미리 생성 전)에는 알리지 않습니다. 출처가 하나도 없는 재료는 "출처를 하나도 찾지 못했습니다"로 알립니다.
+  - 현황: `gss exhausted status`. 설정: `exhaustion.auto` (`certain` = 자동 처리할 재료, `loot-tables` = 재료별 출처 루트 테이블). 기록 파일 `loot-sources.dat`.
+  - 한계: 상자를 열기만 하고 아이템을 안 가져가도 "열림"으로 봅니다. 이미 생성돼 있던 청크는 `gss logs scan`으로 검사해야 기록됩니다.
+- 직접 처리: `gss exhausted add <재료>` (예: `gss exhausted add HEART_OF_THE_SEA`), 해제 `gss exhausted remove <재료>`, 목록 `gss exhausted list`.
 - 소진 처리하면 강화 재료 목록에서 그 재료 대신 대체 재료가 나옵니다. 같은 단계에 같은 아이템이 이미 있으면 개수가 합쳐집니다(예: 15 → 16 앵무조개 껍데기 4 + 8 = 12).
 - 그 재료를 이미 넣어 둔 플레이어의 넣은 양은 대체 재료로 옮겨지지 않습니다.
 - 대체 재료표는 `health-upgrade.alternatives`, 소진 목록은 `exhaustion.items`에 있습니다.
@@ -650,7 +657,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `첫 접속.log`, `첫 접속 좌표제외.log` | 처음 접속했을 때 (위치 포함 / 제외) |
 | `인증.log`, `인증실패.log` | 인증 성공 / 틀린 키 입력 |
 | `월드보더.log` | 월드보더 단계 적용 / 확장 시작 |
-| `소진.log` | 보더가 넓어진 뒤 소진 재료 복구 / 확인 필요 |
+| `소진.log` | 소진 자동 처리 / 소진된 것 같음 / 보더가 넓어진 뒤 소진 재료 복구 / 확인 필요 |
 | `사망.log` | 사망 (잠든 몸이 죽은 경우도 포함) |
 | `야간투시.log` | 야간투시를 켤 때 |
 | `겉날개.log` | 금지 중에 겉날개 액자를 치거나 꺼내려 할 때 |
