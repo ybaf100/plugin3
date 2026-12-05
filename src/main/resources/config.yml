@@ -406,7 +406,7 @@ discord:
   # 3) OAuth2 → URL Generator 에서 bot 선택, 권한: View Channels, Send Messages, Add Reactions, Read Message History
   #    (메시지를 지우려면 Manage Messages) → 나온 주소로 서버에 초대
   # 5) 아래 enabled: true, token, channel-id 를 넣고 콘솔에서 gss discord reload (재시작 안 해도 됨) → gss discord 로 상태 확인
-  # 등록되면 쓴 메시지에 ✅ 반응을 달고, 안 되면 이유를 답장함
+  # 등록되면 쓴 메시지에 ✅ 반응을 달고, 안 되면 @멘션으로 이유를 답장하고 잠시 뒤 그 답장을 지움
   # 4) 디스코드 설정 → 고급 → 개발자 모드 켜고, 채널 우클릭 → ID 복사
   # 디스코드 계정 하나로 닉네임 여러 개 등록 가능 (친구 초대용). 이미 등록된 닉네임은 그대로 둠. 답장에는 닉네임을 적지 않음
   # 화이트리스트는 서버에서 따로 켜야 함 (콘솔: whitelist on)
@@ -415,13 +415,13 @@ discord:
   channel-id: ""         # 닉네임을 쓰는 채널 ID
   required-role-id: ""   # 이 역할이 있는 사람만 등록 가능 (비우면 누구나)
   delete-messages: false # 쓴 메시지를 지울지 (메시지 관리 권한 필요)
-  reply-delete-seconds: 0  # 봇 답장을 몇 초 뒤 지울지 (0 = 지우지 않음)
+  reply-delete-seconds: 30  # 봇 답장을 몇 초 뒤 지울지 (답장은 항상 지움, 0 이하면 30초)
   success-reply: false   # 등록 성공 때 ✅ 반응에 더해 글로도 답장할지
   # 오픈(server-state.open-at) start-message-minutes-before 분 전에 채널에 한 번 보내는 안내 (비우면 안 보냄)
   # 닉네임 등록도 이 시각부터 받음 (그 전에 채널에 쓴 메시지는 무시). 오픈 시각이 없으면 항상 받음
   # 디스코드에 "# 제목" 큰 글씨 + 본문으로 보냄. 본문의 {open} 은 오픈 시각, \n 은 줄바꿈, **굵게** 같은 디스코드 꾸밈 그대로 됨
   start-title: "📢 화이트리스트 등록 시작"   # 비우면 제목 없이 본문만
-  start-message: "이 채널에 **마인크래프트 닉네임만** 적으면 화이트리스트에 등록됩니다.\n✅ 반응이 달리면 완료! 친구 닉네임도 적으면 같이 등록됩니다.\n서버 오픈: **{open}**"
+  start-message: "플레이어 닉네임 적으면 화이트리스트 등록됨"
   start-message-minutes-before: 180   # 3시간 전
 
 vault:

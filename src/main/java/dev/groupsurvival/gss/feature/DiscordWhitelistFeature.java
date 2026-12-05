@@ -36,7 +36,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * 디스코드 화이트리스트 봇 (플러그인 안에서 직접 디스코드에 연결, 별도 라이브러리 없음).
  * - 정해진 채널에 마인크래프트 닉네임을 쓰면 화이트리스트에 등록
  * - 디스코드 계정 하나로 닉네임 여러 개 등록 가능 (친구 초대). 이미 등록된 닉네임은 그대로 둠
- * - 답장에는 닉네임을 적지 않음. delete-messages: true 면 쓴 메시지를 지움(메시지 관리 권한 필요), reply-delete-seconds 로 답장도 지울 수 있음
+ * - 답장은 채널에 @멘션 (닉네임은 적지 않음), reply-delete-seconds(기본 30초) 뒤 답장만 지움. 참가자가 쓴 메시지는 지우지 않음
  * - 연결 정보·기록: discord-links.yml (닉네임 → 등록한 디스코드 ID), logs/시스템/디스코드.log
  *
  * 디스코드 개발자 포털에서 봇의 "MESSAGE CONTENT INTENT" 를 켜야 메시지 내용을 읽을 수 있음.
@@ -121,11 +121,11 @@ public final class DiscordWhitelistFeature {
         channelId = c.getString("channel-id", "").trim();
         roleId = c.getString("required-role-id", "").trim();
         deleteMessages = c.getBoolean("delete-messages", false);
-        replyDeleteSeconds = Math.max(0, c.getLong("reply-delete-seconds", 0));
+        long del = c.getLong("reply-delete-seconds", 30);
+        replyDeleteSeconds = del <= 0 ? 30 : del; // 답장은 항상 지움 (예전 기본값 0 도 30초로)
         successReply = c.getBoolean("success-reply", false);
         startTitle = c.getString("start-title", DEFAULT_START_TITLE).trim();
         startMessage = c.getString("start-message", DEFAULT_START_MESSAGE).trim();
-        if (startMessage.equals("플레이어 닉네임 적으면 화이트리스트 등록됨")) startMessage = DEFAULT_START_MESSAGE; // 예전 기본 문구 → 새 기본 문구
         startMessageMinutes = Math.max(0, c.getLong("start-message-minutes-before", 180));
         openAt = null;
         String raw = plugin.getConfig().getString("server-state.open-at", "");
@@ -479,8 +479,7 @@ public final class DiscordWhitelistFeature {
     }
 
     static final String DEFAULT_START_TITLE = "📢 화이트리스트 등록 시작";
-    static final String DEFAULT_START_MESSAGE = "이 채널에 **마인크래프트 닉네임만** 적으면 화이트리스트에 등록됩니다.\n"
-            + "✅ 반응이 달리면 완료! 친구 닉네임도 적으면 같이 등록됩니다.\n서버 오픈: **{open}**";
+    static final String DEFAULT_START_MESSAGE = "플레이어 닉네임 적으면 화이트리스트 등록됨";
 
     /** 꾸민 메시지: "# 제목" 줄 + 본문 (디스코드 마크다운). 제목이 비면 본문만 */
     static String card(String heading, String title, String body) {
@@ -494,14 +493,13 @@ public final class DiscordWhitelistFeature {
         return card("#", startTitle, startMessage.replace("{open}", when));
     }
 
-    /** 채널에 "## 제목 / @사용자 내용" 답장 (닉네임은 적지 않음), reply-delete-seconds 뒤 지움 */
+    /** 채널에 "## 제목 / @사용자 내용" 답장 (닉네임은 적지 않음), reply-delete-seconds 뒤 답장만 지움 */
     private void reply(String userId, String title, String text) {
-        post(card("##", title, "<@" + userId + "> " + text), userId);
+        post(card("##", title, "<@" + userId + "> " + text), userId, null, replyDeleteSeconds);
     }
 
-    /** 채널에 글 쓰기. mentionUser 만 멘션 허용 (null 이면 아무도 멘션 안 됨: @everyone 등 막음) */
     private void post(String content, String mentionUser) {
-        post(content, mentionUser, null);
+        post(content, mentionUser, null, 0);
     }
 
     /**
@@ -523,10 +521,11 @@ public final class DiscordWhitelistFeature {
                 out.accept("[GSS] 참고: 지금 봇 연결 상태는 \"" + (!enabled ? "꺼짐 (discord.enabled: false)" : !running ? "멈춤" : "연결 중")
                         + "\" 입니다. 메시지 보내기는 연결 없이도 되지만, 닉네임 등록은 연결돼 있어야 받습니다.");
             }
-        }));
+        }), 0);
     }
 
-    private void post(String content, String mentionUser, Consumer<String> result) {
+    /** deleteAfter 초 뒤 지움 (0 = 안 지움) */
+    private void post(String content, String mentionUser, Consumer<String> result, long deleteAfter) {
         JsonObject body = new JsonObject();
         body.addProperty("content", content);
         JsonObject mentions = new JsonObject();
@@ -560,10 +559,10 @@ public final class DiscordWhitelistFeature {
                 return;
             }
             if (result != null) result.accept("[GSS] 보냈습니다. 디스코드 채널에서 확인하세요.");
-            if (!isReply || replyDeleteSeconds <= 0) return;
+            if (deleteAfter <= 0) return;
             try {
                 String id = JsonParser.parseString(r.body()).getAsJsonObject().get("id").getAsString();
-                timer.schedule(() -> deleteMessage(id), replyDeleteSeconds, TimeUnit.SECONDS);
+                timer.schedule(() -> deleteMessage(id), deleteAfter, TimeUnit.SECONDS);
             } catch (RuntimeException ignored) {
                 // 지우기 실패는 무시
             }
