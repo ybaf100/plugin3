@@ -198,25 +198,26 @@ public final class DiscordWhitelistFeature {
     public void serverStarted(String previous) {
         if (quietBeforeOpen()) return;
         boolean abnormal = "crash".equals(previous) || "freeze".equals(previous);
-        sendStatus(abnormal && !statusCrash.isEmpty() ? statusCrash : statusStart, false);
+        boolean crash = abnormal && !statusCrash.isEmpty();
+        sendStatus(crash ? statusCrash : statusStart, false, crash ? ORANGE : GREEN);
     }
 
     /** 서버가 꺼질 때 (플러그인 종료 중이라 보낼 때까지 최대 5초 기다림) */
     public void serverStopping() {
         if (quietBeforeOpen()) return;
-        sendStatus(statusStop, true);
+        sendStatus(statusStop, true, RED);
     }
 
     /** 일차 시작 (1일차 = 서버 오픈). changes: 그날 바뀌는 것 (월드보더·겉날개·경험치) */
     public void dayStarted(int day, List<String> changes) {
         String list = changes.isEmpty() ? "" : "- " + String.join("\n- ", changes);
         String text = (day == 1 ? statusOpen : statusDay).replace("{day}", String.valueOf(day)).replace("{changes}", list);
-        sendStatus(text.strip(), false);
+        sendStatus(text.strip(), false, day == 1 ? GOLD : BLUE);
     }
 
     /** 일차와 상관없는 월드보더 확장 (gss border expand 등) */
     public void borderChanged(int stage, String change) {
-        sendStatus(statusBorder.replace("{stage}", String.valueOf(stage)).replace("{change}", change).strip(), false);
+        sendStatus(statusBorder.replace("{stage}", String.valueOf(stage)).replace("{change}", change).strip(), false, PURPLE);
     }
 
     /** 오픈 status-quiet-before-open-minutes 분 전까지는 켜짐·꺼짐 알림을 안 보냄 */
@@ -225,7 +226,7 @@ public final class DiscordWhitelistFeature {
         return open != null && java.time.ZonedDateTime.now(open.getZone()).isBefore(open.minusMinutes(statusQuietMinutes));
     }
 
-    private void sendStatus(String text, boolean wait) {
+    private void sendStatus(String text, boolean wait, int color) {
         String channel = statusChannel;
         if (!enabled || token.isEmpty() || channel.isEmpty() || text.isEmpty()) return;
         if (!channel.matches("\\d{15,25}")) {
@@ -233,7 +234,7 @@ public final class DiscordWhitelistFeature {
             return;
         }
         JsonObject body = new JsonObject();
-        body.addProperty("content", text);
+        body.add("embeds", embeds(embed(text, color, true)));
         JsonObject mentions = new JsonObject();
         mentions.add("parse", new JsonArray()); // 아무도 핑하지 않음
         body.add("allowed_mentions", mentions);
@@ -436,11 +437,11 @@ public final class DiscordWhitelistFeature {
         if (deleteMessages) deleteMessage(messageId);
         String reactTo = deleteMessages ? null : messageId; // 지운 메시지에는 반응을 못 닮
         if (!roleId.isEmpty() && !hasRole(d, roleId)) {
-            reply(userId, "⛔ 등록할 수 없음", "이 채널에서 등록할 수 있는 역할이 없습니다.");
+            reply(userId, "⛔ 등록할 수 없음", "이 채널에서 등록할 수 있는 역할이 없습니다.", RED);
             return;
         }
         if (!NAME.matcher(content).matches()) {
-            reply(userId, "⚠️ 닉네임 형식이 아님", "마인크래프트 닉네임만 입력해 주세요 (영문·숫자·밑줄, 3~16자).");
+            reply(userId, "⚠️ 닉네임 형식이 아님", "마인크래프트 닉네임만 입력해 주세요 (영문·숫자·밑줄, 3~16자).", YELLOW);
             return;
         }
         register(userId, author.get("username").getAsString(), content, reactTo);
@@ -469,7 +470,7 @@ public final class DiscordWhitelistFeature {
             if (Bukkit.getOnlineMode()) {
                 PlayerProfile profile = Bukkit.createProfile(name);
                 if (!profile.complete(false) || profile.getId() == null) {
-                    reply(userId, "❌ 없는 닉네임", "없는 마인크래프트 닉네임입니다. 철자를 확인해 주세요.");
+                    reply(userId, "❌ 없는 닉네임", "없는 마인크래프트 닉네임입니다. 철자를 확인해 주세요.", RED);
                     return;
                 }
                 id = profile.getId();
@@ -485,10 +486,12 @@ public final class DiscordWhitelistFeature {
                 String key = finalName.toLowerCase(java.util.Locale.ROOT);
                 Link existing = links.get(key);
                 String title, done;
+                int color;
                 if (existing != null && existing.uuid().equals(uuid)) {
                     whitelist("add", finalName); // 관리자가 화이트리스트에서 손으로 뺐을 수도 있으니 다시 넣음 (이미 있으면 무시됨)
                     title = "☑️ 이미 등록됨";
                     done = "이미 등록된 닉네임입니다. 화이트리스트에 들어 있습니다.";
+                    color = GREY;
                 } else {
                     // 닉네임을 바꾼 계정(같은 UUID, 다른 이름)의 옛 기록은 정리
                     links.entrySet().removeIf(e -> e.getValue().uuid().equals(uuid));
@@ -499,11 +502,12 @@ public final class DiscordWhitelistFeature {
                             + " 화이트리스트 등록 (이 계정 등록 " + countFor(userId) + "개)"));
                     title = "✅ 등록 완료";
                     done = "화이트리스트에 등록됐습니다.";
+                    color = GREEN;
                 }
                 // 성공: 쓴 메시지에 ✅ 반응. 반응을 못 달면(권한 없음 등) 글로 답장
-                if (messageId == null) reply(userId, title, done);
+                if (messageId == null) reply(userId, title, done, color);
                 else react(messageId, ok -> {
-                    if (!ok || successReply) reply(userId, title, done);
+                    if (!ok || successReply) reply(userId, title, done, color);
                 });
             });
         });
@@ -564,33 +568,67 @@ public final class DiscordWhitelistFeature {
     static final String DEFAULT_START_TITLE = "📢 화이트리스트 등록 시작";
     static final String DEFAULT_START_MESSAGE = "플레이어 닉네임 적으면 화이트리스트 등록됨";
 
-    /** 꾸민 메시지: "# 제목" 줄 + 본문 (디스코드 마크다운). 제목이 비면 본문만 */
-    static String card(String heading, String title, String body) {
-        return title == null || title.isBlank() ? body : heading + " " + title + "\n" + body;
+    // 임베드 왼쪽 띠 색
+    static final int BLURPLE = 0x5865F2, GREEN = 0x2ECC71, RED = 0xE74C3C, YELLOW = 0xFEE75C, GREY = 0x95A5A6,
+            ORANGE = 0xE67E22, GOLD = 0xF1C40F, BLUE = 0x3498DB, PURPLE = 0x9B59B6;
+
+    /**
+     * 글 → 디스코드 임베드. 첫 줄이 "# 제목" (## · ### 도 됨) 이면 임베드 제목, 나머지는 본문.
+     * 제목 줄이 없으면 전부 본문. timestamp: 임베드 아래에 보낸 시각 표시
+     */
+    static JsonObject embed(String text, int color, boolean timestamp) {
+        String title = null, body = text == null ? "" : text.strip();
+        if (body.startsWith("#")) {
+            int nl = body.indexOf('\n');
+            String first = nl < 0 ? body : body.substring(0, nl);
+            title = first.replaceFirst("^#+\\s*", "").strip();
+            body = nl < 0 ? "" : body.substring(nl + 1).strip();
+        }
+        JsonObject e = new JsonObject();
+        if (title != null && !title.isEmpty()) e.addProperty("title", limit(title, 256));
+        if (!body.isEmpty()) e.addProperty("description", limit(body, 4096));
+        e.addProperty("color", color);
+        if (timestamp) e.addProperty("timestamp", java.time.Instant.now().toString());
+        return e;
     }
 
-    /** 오픈 안내 글 ({open} = 오픈 시각) */
-    /** 오픈 안내를 채널에 보냄 (start-ping-role-id 가 있으면 맨 위에 그 역할 핑) */
+    /** 제목 + 본문으로 임베드 (제목이 비면 본문만) */
+    static JsonObject embed(String title, String body, int color) {
+        return embed(title == null || title.isBlank() ? body : "# " + title.strip() + "\n" + body, color, false);
+    }
+
+    private static String limit(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max - 1) + "…";
+    }
+
+    private static JsonArray embeds(JsonObject embed) {
+        JsonArray a = new JsonArray();
+        a.add(embed);
+        return a;
+    }
+
+    /** 오픈 안내를 채널에 보냄 (start-ping-role-id 가 있으면 임베드 위에 그 역할 핑) */
     private void postAnnouncement() {
         String role = pingRole;
         String ping = role.isEmpty() ? "" : role.equalsIgnoreCase("everyone") ? "@everyone"
                 : role.equalsIgnoreCase("here") ? "@here" : "<@&" + role + ">";
-        post(ping.isEmpty() ? announcement() : ping + "\n" + announcement(), null, null, 0, role.isEmpty() ? null : role);
+        post(ping, announcement(), null, null, 0, role.isEmpty() ? null : role);
     }
 
-    private String announcement() {
+    /** 오픈 안내 임베드 ({open} = 오픈 시각) */
+    private JsonObject announcement() {
         java.time.ZonedDateTime open = openAt;
         String when = open == null ? "" : open.format(java.time.format.DateTimeFormatter.ofPattern("M월 d일 HH:mm"));
-        return card("#", startTitle, startMessage.replace("{open}", when));
+        return embed(startTitle, startMessage.replace("{open}", when), BLURPLE);
     }
 
-    /** 채널에 "## 제목 / @사용자 내용" 답장 (닉네임은 적지 않음), reply-delete-seconds 뒤 답장만 지움 */
-    private void reply(String userId, String title, String text) {
-        post(card("##", title, "<@" + userId + "> " + text), userId, null, replyDeleteSeconds);
-    }
-
-    private void post(String content, String mentionUser) {
-        post(content, mentionUser, null, 0);
+    /** 채널에 "@사용자 + 임베드(제목·내용)" 답장 (닉네임은 적지 않음), reply-delete-seconds 뒤 답장만 지움 */
+    private void reply(String userId, String title, String text, int color) {
+        JsonObject e = embed(title, text, color);
+        JsonObject footer = new JsonObject();
+        footer.addProperty("text", "이 메시지는 " + replyDeleteSeconds + "초 뒤 사라집니다");
+        e.add("footer", footer);
+        post("<@" + userId + ">", e, userId, null, replyDeleteSeconds);
     }
 
     /**
@@ -602,11 +640,11 @@ public final class DiscordWhitelistFeature {
             out.accept("[GSS] discord.token 과 discord.channel-id 를 먼저 넣고 gss discord reload 하세요.");
             return;
         }
-        String message = text == null || text.isBlank()
-                ? (startMessage.isEmpty() ? "[테스트] 디스코드 봇 테스트 메시지" : "[테스트] (역할 핑은 실제 안내 때만)\n" + announcement())
-                : "[테스트] " + text.trim();
-        out.accept("[GSS] 디스코드 채널 " + channelId + " 에 보내는 중: " + message);
-        post(message, null, result -> plugin.getServer().getScheduler().runTask(plugin, () -> {
+        boolean custom = text != null && !text.isBlank();
+        String message = custom ? "[테스트]" : startMessage.isEmpty() ? "[테스트] 디스코드 봇 테스트 메시지" : "[테스트] (역할 핑은 실제 안내 때만)";
+        JsonObject embed = custom ? embed(text.trim().replace("\\n", "\n"), BLURPLE, false) : startMessage.isEmpty() ? null : announcement();
+        out.accept("[GSS] 디스코드 채널 " + channelId + " 에 보내는 중: " + message + (embed == null ? "" : " + 임베드 " + embed));
+        post(message, embed, null, result -> plugin.getServer().getScheduler().runTask(plugin, () -> {
             out.accept(result);
             if (!running || !ready) {
                 out.accept("[GSS] 참고: 지금 봇 연결 상태는 \"" + (!enabled ? "꺼짐 (discord.enabled: false)" : !running ? "멈춤" : "연결 중")
@@ -616,14 +654,15 @@ public final class DiscordWhitelistFeature {
     }
 
     /** deleteAfter 초 뒤 지움 (0 = 안 지움) */
-    private void post(String content, String mentionUser, Consumer<String> result, long deleteAfter) {
-        post(content, mentionUser, result, deleteAfter, null);
+    private void post(String content, JsonObject embed, String mentionUser, Consumer<String> result, long deleteAfter) {
+        post(content, embed, mentionUser, result, deleteAfter, null);
     }
 
     /** pingRole: 핑을 허용할 역할 ID 또는 everyone / here (null 이면 역할·전체 핑 막음) */
-    private void post(String content, String mentionUser, Consumer<String> result, long deleteAfter, String pingRole) {
+    private void post(String content, JsonObject embed, String mentionUser, Consumer<String> result, long deleteAfter, String pingRole) {
         JsonObject body = new JsonObject();
-        body.addProperty("content", content);
+        if (content != null && !content.isEmpty()) body.addProperty("content", content);
+        if (embed != null) body.add("embeds", embeds(embed));
         JsonObject mentions = new JsonObject();
         JsonArray parse = new JsonArray();
         if (pingRole != null && (pingRole.equalsIgnoreCase("everyone") || pingRole.equalsIgnoreCase("here"))) parse.add("everyone");
