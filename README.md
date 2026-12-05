@@ -32,9 +32,11 @@ Paper 26.3용 익명 그룹 서바이벌 플러그인.
 |---|---|---|
 | `hide-online-players` | `true` | 서버 목록에서 접속자 숨김 |
 | `enable-query` | `false` | 외부 조회로 접속자 노출 방지 |
-| `view-distance` | `18` | 렌더 거리 (서버가 버거우면 줄이기) |
-| `simulation-distance` | `18` | 시뮬레이션 거리 (렉이 생기면 이것부터 줄이기) |
+| `view-distance` | `16` | 렌더 거리. 보이기만 하고 틱을 돌리지 않아 CPU 부담이 작음 (대신 메모리를 씀) |
+| `simulation-distance` | `8` | 시뮬레이션 거리(몹·작물·레드스톤이 돌아가는 범위). 렉의 대부분이 여기서 나옴. 18로 두면 렉 |
 | `spawn-protection` | `0` | 0,0 근처에서 일반 플레이어도 건축 가능하게 |
+
+봇 12명을 800칸씩 흩어 놓고(최악의 경우) 미리 생성된 맵에서 잰 MSPT입니다 (50ms를 넘으면 렉): 10/10 평균 36ms, **16/8 평균 29ms**, 18/18 평균 63ms(렉). 16/8은 힙을 약 2.5GB 써서 `-Xmx`는 4GB 이상을 권장합니다.
 
 **`spigot.yml`**: `end-portal-sound-radius: 0`(기본값)을 유지하세요. 엔드 포탈이 열리는 소리가 서버 전체에 들립니다. `dragon-death-sound-radius`, `wither-spawn-sound-radius`도 0이면 전체에 들립니다.
 
