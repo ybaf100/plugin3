@@ -443,14 +443,15 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 
 ### 디스코드 화이트리스트 봇
 - 플러그인이 직접 디스코드 봇을 돌립니다. 정해진 채널에 마인크래프트 닉네임만 쓰면 화이트리스트에 등록되고 **그 메시지에 ✅ 반응**이 달립니다. 등록이 안 되면 봇이 `@멘션`으로 이유를 답장합니다 (답장에는 닉네임을 적지 않음).
-- **오픈 3시간 전**(`server-state.open-at` 기준, `discord.start-message-minutes-before`)에 채널에 안내 글을 한 번 보냅니다 (`discord.start-message`, 기본 "플레이어 닉네임 적으면 화이트리스트 등록됨", 비우면 안 보냄). 보낸 기록이 `discord-links.yml`에 남아 재시작해도 다시 보내지 않고, 오픈 시각을 바꾸면 새 시각 기준으로 다시 보냅니다. 그 3시간 사이에 서버가 꺼져 있었다면 오픈 전에 켜지는 순간 보내고, 오픈이 지나면 보내지 않습니다.
+- **오픈 3시간 전**(`server-state.open-at` 기준, `discord.start-message-minutes-before`)에 채널에 안내 글을 한 번 보냅니다 (`discord.start-title` 큰 제목 + `discord.start-message` 본문, `{open}`은 오픈 시각, 본문을 비우면 안 보냄). 보낸 기록이 `discord-links.yml`에 남아 재시작해도 다시 보내지 않고, 오픈 시각을 바꾸면 새 시각 기준으로 다시 보냅니다. 그 3시간 사이에 서버가 꺼져 있었다면 오픈 전에 켜지는 순간 보내고, 오픈이 지나면 보내지 않습니다.
 - **닉네임 등록은 이 안내 시각(오픈 3시간 전)부터 받습니다.** 그 전에 채널에 쓴 메시지는 무시합니다(반응·답장 없음). `gss discord`에 등록을 받는 중인지 나옵니다.
+- 봇 글은 디스코드 마크다운으로 꾸며서 보냅니다: 안내는 `# 📢 화이트리스트 등록 시작` 제목 + 본문, 답장은 `## ✅ 등록 완료` / `## ❌ 없는 닉네임` / `## ⚠️ 닉네임 형식이 아님` / `## ☑️ 이미 등록됨` / `## ⛔ 등록할 수 없음` 제목 + `@멘션 이유`.
 - 반응 권한이 없으면 ✅ 대신 글로 답장합니다. `discord.success-reply: true`면 성공 때도 글로 답장합니다.
-- 디스코드 계정 하나당 닉네임 하나입니다. 같은 사람이 다른 닉네임을 쓰면 이전 닉네임은 화이트리스트에서 빠지고 새 닉네임으로 바뀝니다. 다른 사람이 이미 등록한 닉네임은 거절됩니다.
+- 디스코드 계정 하나로 닉네임을 여러 개 등록할 수 있습니다 (디스코드가 없는 친구 초대용). 이미 등록된 닉네임을 다시 쓰면 바뀌는 것 없이 "이미 등록된 닉네임"이라고 답합니다. 누가 누구를 등록했는지는 `discord-links.yml`과 로그에 남습니다. 초대할 수 있는 사람을 줄이려면 `discord.required-role-id`를 쓰세요.
 - 닉네임 형식(영문·숫자·밑줄 3~16자)이 아니면 안내만 하고, 정품 서버(online-mode)에서는 모장에 없는 닉네임도 거절합니다.
 - 쓴 메시지와 봇 답장은 기본으로 지우지 않습니다 (`discord.delete-messages`, `discord.reply-delete-seconds`).
 - `discord.required-role-id`를 넣으면 그 역할이 있는 사람만 등록할 수 있습니다.
-- 등록 기록은 `discord-links.yml`, 로그는 `시스템/디스코드.log`에 남습니다. 콘솔 `gss discord`로 상태 확인, `gss discord unlink <닉네임|ID>`로 해제.
+- 등록 기록은 `discord-links.yml`, 로그는 `시스템/디스코드.log`에 남습니다. 콘솔 `gss discord`로 상태 확인, `gss discord unlink <닉네임|ID>`로 해제 (닉네임이면 그 하나, 디스코드 ID면 그 계정이 등록한 닉네임 전부).
 - **설정 순서**
   1. [디스코드 개발자 포털](https://discord.com/developers/applications)에서 앱 만들기 → Bot → Reset Token 으로 토큰 복사
   2. 같은 화면 Privileged Gateway Intents 에서 **MESSAGE CONTENT INTENT** 켜기 (안 켜면 봇이 메시지 내용을 못 읽음)

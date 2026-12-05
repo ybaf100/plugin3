@@ -35,9 +35,9 @@ import org.bukkit.plugin.java.JavaPlugin;
 /**
  * 디스코드 화이트리스트 봇 (플러그인 안에서 직접 디스코드에 연결, 별도 라이브러리 없음).
  * - 정해진 채널에 마인크래프트 닉네임을 쓰면 화이트리스트에 등록
- * - 디스코드 계정 하나당 닉네임 하나 (다시 쓰면 이전 닉네임은 빠지고 새 닉네임으로 바뀜)
+ * - 디스코드 계정 하나로 닉네임 여러 개 등록 가능 (친구 초대). 이미 등록된 닉네임은 그대로 둠
  * - 답장에는 닉네임을 적지 않음. delete-messages: true 면 쓴 메시지를 지움(메시지 관리 권한 필요), reply-delete-seconds 로 답장도 지울 수 있음
- * - 연결 정보·기록: discord-links.yml (디스코드 ID ↔ 닉네임), logs/시스템/디스코드.log
+ * - 연결 정보·기록: discord-links.yml (닉네임 → 등록한 디스코드 ID), logs/시스템/디스코드.log
  *
  * 디스코드 개발자 포털에서 봇의 "MESSAGE CONTENT INTENT" 를 켜야 메시지 내용을 읽을 수 있음.
  */
@@ -55,6 +55,7 @@ public final class DiscordWhitelistFeature {
     private volatile boolean deleteMessages;
     private volatile long replyDeleteSeconds;
     private volatile boolean successReply;
+    private volatile String startTitle = "";
     private volatile String startMessage = "";
     private volatile long startMessageMinutes = 60;
     /** 오픈 시각 (server-state.open-at, 한국시간). 이 시각 start-message-minutes 분 전에 안내를 한 번 보냄 */
@@ -67,8 +68,9 @@ public final class DiscordWhitelistFeature {
     private volatile int generation;
     private volatile String lastProblem = "";
     private final File linksFile;
-    private final Map<String, String> links = new ConcurrentHashMap<>(); // 디스코드 ID → 닉네임
-    private final Map<String, UUID> linkIds = new ConcurrentHashMap<>(); // 디스코드 ID → 마인크래프트 UUID
+    /** 등록 하나: 등록한 디스코드 ID, 닉네임, 마인크래프트 UUID */
+    private record Link(String discord, String name, UUID uuid) {}
+    private final Map<String, Link> links = new ConcurrentHashMap<>(); // 닉네임(소문자) → 등록 정보
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private final ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "GSS-Discord");
@@ -105,7 +107,7 @@ public final class DiscordWhitelistFeature {
             if (now.isBefore(open.minusMinutes(startMessageMinutes)) || !now.isBefore(open)) return; // 아직 이르거나 이미 오픈함
             announcedFor = key;
             saveLinks();
-            post(startMessage, null);
+            post(announcement(), null);
             plugin.getLogger().info("디스코드 봇: 오픈 전 화이트리스트 안내를 보냈습니다");
         } catch (RuntimeException e) {
             plugin.getLogger().warning("디스코드 봇: 오픈 안내 오류 " + e);
@@ -121,7 +123,9 @@ public final class DiscordWhitelistFeature {
         deleteMessages = c.getBoolean("delete-messages", false);
         replyDeleteSeconds = Math.max(0, c.getLong("reply-delete-seconds", 0));
         successReply = c.getBoolean("success-reply", false);
-        startMessage = c.getString("start-message", "플레이어 닉네임 적으면 화이트리스트 등록됨").trim();
+        startTitle = c.getString("start-title", DEFAULT_START_TITLE).trim();
+        startMessage = c.getString("start-message", DEFAULT_START_MESSAGE).trim();
+        if (startMessage.equals("플레이어 닉네임 적으면 화이트리스트 등록됨")) startMessage = DEFAULT_START_MESSAGE; // 예전 기본 문구 → 새 기본 문구
         startMessageMinutes = Math.max(0, c.getLong("start-message-minutes-before", 180));
         openAt = null;
         String raw = plugin.getConfig().getString("server-state.open-at", "");
@@ -350,11 +354,11 @@ public final class DiscordWhitelistFeature {
         if (deleteMessages) deleteMessage(messageId);
         String reactTo = deleteMessages ? null : messageId; // 지운 메시지에는 반응을 못 닮
         if (!roleId.isEmpty() && !hasRole(d, roleId)) {
-            reply(userId, "이 채널에서 등록할 수 있는 역할이 없습니다.");
+            reply(userId, "⛔ 등록할 수 없음", "이 채널에서 등록할 수 있는 역할이 없습니다.");
             return;
         }
         if (!NAME.matcher(content).matches()) {
-            reply(userId, "마인크래프트 닉네임만 입력해 주세요 (영문·숫자·밑줄, 3~16자).");
+            reply(userId, "⚠️ 닉네임 형식이 아님", "마인크래프트 닉네임만 입력해 주세요 (영문·숫자·밑줄, 3~16자).");
             return;
         }
         register(userId, author.get("username").getAsString(), content, reactTo);
@@ -383,7 +387,7 @@ public final class DiscordWhitelistFeature {
             if (Bukkit.getOnlineMode()) {
                 PlayerProfile profile = Bukkit.createProfile(name);
                 if (!profile.complete(false) || profile.getId() == null) {
-                    reply(userId, "없는 마인크래프트 닉네임입니다. 철자를 확인해 주세요.");
+                    reply(userId, "❌ 없는 닉네임", "없는 마인크래프트 닉네임입니다. 철자를 확인해 주세요.");
                     return;
                 }
                 id = profile.getId();
@@ -395,31 +399,29 @@ public final class DiscordWhitelistFeature {
             final UUID uuid = id;
             final String finalName = realName;
             plugin.getServer().getScheduler().runTask(plugin, () -> {
-                // 다른 디스코드 계정이 이미 등록한 닉네임이면 거절
-                for (Map.Entry<String, String> e : links.entrySet()) {
-                    if (!e.getKey().equals(userId) && e.getValue().equalsIgnoreCase(finalName)) {
-                        reply(userId, "이미 다른 사람이 등록한 닉네임입니다. 관리자에게 문의해 주세요.");
-                        return;
-                    }
+                // 한 디스코드 계정이 닉네임 여러 개 등록 가능 (친구 초대). 이미 등록된 닉네임이면 그대로 둠
+                String key = finalName.toLowerCase(java.util.Locale.ROOT);
+                Link existing = links.get(key);
+                String title, done;
+                if (existing != null && existing.uuid().equals(uuid)) {
+                    whitelist("add", finalName); // 관리자가 화이트리스트에서 손으로 뺐을 수도 있으니 다시 넣음 (이미 있으면 무시됨)
+                    title = "☑️ 이미 등록됨";
+                    done = "이미 등록된 닉네임입니다. 화이트리스트에 들어 있습니다.";
+                } else {
+                    // 닉네임을 바꾼 계정(같은 UUID, 다른 이름)의 옛 기록은 정리
+                    links.entrySet().removeIf(e -> e.getValue().uuid().equals(uuid));
+                    whitelist("add", finalName); // 바닐라 명령어로 (화이트리스트 목록에 닉네임까지 기록됨)
+                    links.put(key, new Link(userId, finalName, uuid));
+                    saveLinks();
+                    log.write("시스템/디스코드.log", FileLog.line("디스코드 " + discordName + "(" + userId + ")가 " + finalName
+                            + " 화이트리스트 등록 (이 계정 등록 " + countFor(userId) + "개)"));
+                    title = "✅ 등록 완료";
+                    done = "화이트리스트에 등록됐습니다.";
                 }
-                String previous = links.get(userId);
-                UUID previousId = linkIds.get(userId);
-                if (previous != null && previousId != null && !previousId.equals(uuid)) {
-                    whitelist("remove", previous);
-                }
-                whitelist("add", finalName); // 바닐라 명령어로 (화이트리스트 목록에 닉네임까지 기록됨)
-                links.put(userId, finalName);
-                linkIds.put(userId, uuid);
-                saveLinks();
-                log.write("시스템/디스코드.log", FileLog.line("디스코드 " + discordName + "(" + userId + ")가 " + finalName
-                        + " 화이트리스트 등록" + (previous != null && !previous.equalsIgnoreCase(finalName) ? " (이전 " + previous + " 해제)" : "")));
-                String done = previous != null && !previous.equalsIgnoreCase(finalName)
-                        ? "화이트리스트를 새 닉네임으로 바꿨습니다. (이전 닉네임은 해제됨)"
-                        : "화이트리스트에 등록됐습니다.";
                 // 성공: 쓴 메시지에 ✅ 반응. 반응을 못 달면(권한 없음 등) 글로 답장
-                if (messageId == null) reply(userId, done);
+                if (messageId == null) reply(userId, title, done);
                 else react(messageId, ok -> {
-                    if (!ok || successReply) reply(userId, done);
+                    if (!ok || successReply) reply(userId, title, done);
                 });
             });
         });
@@ -476,9 +478,25 @@ public final class DiscordWhitelistFeature {
         });
     }
 
-    /** 채널에 "@사용자 내용" 답장 (닉네임은 적지 않음), reply-delete-seconds 뒤 지움 */
-    private void reply(String userId, String text) {
-        post("<@" + userId + "> " + text, userId);
+    static final String DEFAULT_START_TITLE = "📢 화이트리스트 등록 시작";
+    static final String DEFAULT_START_MESSAGE = "이 채널에 **마인크래프트 닉네임만** 적으면 화이트리스트에 등록됩니다.\n"
+            + "✅ 반응이 달리면 완료! 친구 닉네임도 적으면 같이 등록됩니다.\n서버 오픈: **{open}**";
+
+    /** 꾸민 메시지: "# 제목" 줄 + 본문 (디스코드 마크다운). 제목이 비면 본문만 */
+    static String card(String heading, String title, String body) {
+        return title == null || title.isBlank() ? body : heading + " " + title + "\n" + body;
+    }
+
+    /** 오픈 안내 글 ({open} = 오픈 시각) */
+    private String announcement() {
+        java.time.ZonedDateTime open = openAt;
+        String when = open == null ? "" : open.format(java.time.format.DateTimeFormatter.ofPattern("M월 d일 HH:mm"));
+        return card("#", startTitle, startMessage.replace("{open}", when));
+    }
+
+    /** 채널에 "## 제목 / @사용자 내용" 답장 (닉네임은 적지 않음), reply-delete-seconds 뒤 지움 */
+    private void reply(String userId, String title, String text) {
+        post(card("##", title, "<@" + userId + "> " + text), userId);
     }
 
     /** 채널에 글 쓰기. mentionUser 만 멘션 허용 (null 이면 아무도 멘션 안 됨: @everyone 등 막음) */
@@ -495,7 +513,9 @@ public final class DiscordWhitelistFeature {
             out.accept("[GSS] discord.token 과 discord.channel-id 를 먼저 넣고 gss discord reload 하세요.");
             return;
         }
-        String message = "[테스트] " + (text == null || text.isBlank() ? (startMessage.isEmpty() ? "디스코드 봇 테스트 메시지" : startMessage) : text.trim());
+        String message = text == null || text.isBlank()
+                ? (startMessage.isEmpty() ? "[테스트] 디스코드 봇 테스트 메시지" : "[테스트]\n" + announcement())
+                : "[테스트] " + text.trim();
         out.accept("[GSS] 디스코드 채널 " + channelId + " 에 보내는 중: " + message);
         post(message, null, result -> plugin.getServer().getScheduler().runTask(plugin, () -> {
             out.accept(result);
@@ -556,28 +576,39 @@ public final class DiscordWhitelistFeature {
         if (!linksFile.exists()) return;
         YamlConfiguration yaml = YamlConfiguration.loadConfiguration(linksFile);
         announcedFor = yaml.getString("open-notice-sent-for", "");
-        var section = yaml.getConfigurationSection("links");
-        if (section == null) return;
-        for (String key : section.getKeys(false)) {
-            String name = section.getString(key + ".name");
-            String id = section.getString(key + ".uuid");
-            if (name == null || id == null) continue;
-            try {
-                linkIds.put(key, UUID.fromString(id));
-                links.put(key, name);
-            } catch (IllegalArgumentException ignored) {
-                // 잘못된 줄은 무시
-            }
+        // 지금 형식: names.<닉네임 소문자>.discord / name / uuid
+        var names = yaml.getConfigurationSection("names");
+        if (names != null) for (String key : names.getKeys(false)) {
+            addLoaded(names.getString(key + ".discord"), names.getString(key + ".name"), names.getString(key + ".uuid"));
         }
+        // 예전 형식 (디스코드 계정 하나당 하나): links.<디스코드 ID>.name / uuid → 다음 저장 때 새 형식으로 바뀜
+        var old = yaml.getConfigurationSection("links");
+        if (old != null) for (String discordId : old.getKeys(false)) {
+            addLoaded(discordId, old.getString(discordId + ".name"), old.getString(discordId + ".uuid"));
+        }
+    }
+
+    private void addLoaded(String discord, String name, String id) {
+        if (discord == null || name == null || id == null) return;
+        try {
+            links.putIfAbsent(name.toLowerCase(java.util.Locale.ROOT), new Link(discord, name, UUID.fromString(id)));
+        } catch (IllegalArgumentException ignored) {
+            // 잘못된 줄은 무시
+        }
+    }
+
+    private long countFor(String discordId) {
+        return links.values().stream().filter(l -> l.discord().equals(discordId)).count();
     }
 
     private void saveLinks() {
         YamlConfiguration yaml = new YamlConfiguration();
         if (!announcedFor.isEmpty()) yaml.set("open-notice-sent-for", announcedFor);
-        for (Map.Entry<String, String> e : links.entrySet()) {
-            yaml.set("links." + e.getKey() + ".name", e.getValue());
-            UUID id = linkIds.get(e.getKey());
-            if (id != null) yaml.set("links." + e.getKey() + ".uuid", id.toString());
+        for (Map.Entry<String, Link> e : links.entrySet()) {
+            String path = "names." + e.getKey();
+            yaml.set(path + ".discord", e.getValue().discord());
+            yaml.set(path + ".name", e.getValue().name());
+            yaml.set(path + ".uuid", e.getValue().uuid().toString());
         }
         try {
             yaml.save(linksFile);
@@ -601,7 +632,8 @@ public final class DiscordWhitelistFeature {
     public List<String> status() {
         List<String> out = new ArrayList<>();
         out.add("[GSS] 디스코드 봇: " + (!running ? "멈춤" : ready ? "연결됨 (" + botName + ")" : "연결 중")
-                + ", 채널 " + (channelId.isEmpty() ? "(설정 안 됨)" : channelId) + ", 등록된 계정 " + links.size() + "명");
+                + ", 채널 " + (channelId.isEmpty() ? "(설정 안 됨)" : channelId) + ", 등록된 닉네임 " + links.size() + "개 (디스코드 계정 "
+                + links.values().stream().map(Link::discord).distinct().count() + "명)");
         java.time.ZonedDateTime start = registrationStart();
         out.add("[GSS] 닉네임 등록: " + (start == null ? "항상 받음 (오픈 시각 없음)"
                 : (registrationOpen() ? "받는 중" : "아직 안 받음") + " (" + start.format(java.time.format.DateTimeFormatter.ofPattern("MM월 dd일 HH:mm"))
@@ -611,20 +643,26 @@ public final class DiscordWhitelistFeature {
         return out;
     }
 
-    /** 콘솔: 디스코드 계정 연결 해제 (닉네임 화이트리스트도 해제) */
+    /** 콘솔: 등록 해제 + 화이트리스트에서 빼기. 닉네임이면 그 하나, 디스코드 ID면 그 계정이 등록한 닉네임 전부 */
     public void unlink(String nameOrId, Consumer<String> out) {
-        String key = null;
-        for (Map.Entry<String, String> e : links.entrySet()) {
-            if (e.getKey().equals(nameOrId) || e.getValue().equalsIgnoreCase(nameOrId)) key = e.getKey();
-        }
-        if (key == null) {
+        List<Link> removed = new ArrayList<>();
+        Link byName = links.remove(nameOrId.toLowerCase(java.util.Locale.ROOT));
+        if (byName != null) removed.add(byName);
+        else links.entrySet().removeIf(e -> {
+            if (!e.getValue().discord().equals(nameOrId)) return false;
+            removed.add(e.getValue());
+            return true;
+        });
+        if (removed.isEmpty()) {
             out.accept("[GSS] 디스코드로 등록된 기록이 없습니다: " + nameOrId);
             return;
         }
-        String name = links.remove(key);
-        linkIds.remove(key);
-        whitelist("remove", name);
+        for (Link l : removed) {
+            whitelist("remove", l.name());
+            out.accept("[GSS] " + l.name() + " (디스코드 " + l.discord() + ") 연결 해제, 화이트리스트에서 뺌");
+        }
         saveLinks();
-        out.accept("[GSS] " + name + " (디스코드 " + key + ") 연결 해제, 화이트리스트에서 뺌");
+        log.write("시스템/디스코드.log", FileLog.line("콘솔에서 등록 해제: "
+                + String.join(", ", removed.stream().map(Link::name).toList())));
     }
 }
