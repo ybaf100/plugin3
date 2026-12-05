@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -29,7 +30,8 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - 시작 전에 플레이어·월드를 저장하고, 복사하는 동안만 자동 저장을 멈춤 (청크 언로드 저장은 계속되므로 실제 월드는 잃는 것 없음)
  * - 복사는 따로 스레드(낮은 우선순위)에서 → 메인 스레드는 저장하는 순간만 씀
  * - keep 개보다 많으면 오래된 것부터 지움. 디스크 남은 공간이 min-free-gb 보다 적으면 건너뜀
- * - 콘솔 gss backup (지금 백업) / gss backup status
+ * - 시작 전에 채팅으로 알림: 1분 전, 30초 전, 10초 전부터 카운트다운 (countdown-seconds, 자동 백업은 그만큼 일찍 시작해 정한 시각에 백업)
+ * - 콘솔 gss backup (상태) / gss backup now (카운트다운 뒤 백업) / gss backup now 0 (바로)
  */
 public final class BackupFeature {
 
@@ -45,6 +47,9 @@ public final class BackupFeature {
     private final int keep;
     private final Path folder;
     private final long minFreeBytes;
+    private final int countdownSeconds;
+    private final String warnMessage, countMessage, startMessage;
+    private static final LegacyComponentSerializer LEGACY = LegacyComponentSerializer.legacyAmpersand();
 
     private volatile boolean running;
     private volatile String last = "아직 없음";
@@ -70,6 +75,14 @@ public final class BackupFeature {
         Path root = plugin.getServer().getWorldContainer().toPath().toAbsolutePath().normalize();
         this.folder = root.resolve(c.getString("backup.folder", "backups")).normalize();
         this.minFreeBytes = Math.max(0, (long) (c.getDouble("backup.min-free-gb", 5) * (1L << 30)));
+        this.countdownSeconds = Math.max(0, c.getInt("backup.countdown-seconds", 60));
+        this.warnMessage = c.getString("backup.warn-message", "&e[백업] &f{seconds}초 후 서버 백업이 진행됩니다. 잠깐 끊길 수 있습니다.");
+        this.countMessage = c.getString("backup.countdown-message", "&e[백업] &f{seconds}");
+        this.startMessage = c.getString("backup.start-message", "&e[백업] &f백업을 시작합니다.");
+    }
+
+    public int countdownSeconds() {
+        return countdownSeconds;
     }
 
     public static BackupFeature current() {
@@ -85,12 +98,14 @@ public final class BackupFeature {
 
     public void shutdown() {
         if (taskId != -1) Bukkit.getScheduler().cancelTask(taskId);
+        if (countdownTask != -1) Bukkit.getScheduler().cancelTask(countdownTask);
         restoreAutoSave(); // 백업 도중 꺼지면 (서버 종료 때는 어차피 전부 저장됨)
         if (current == this) current = null;
     }
 
     private void checkTime() {
-        ZonedDateTime now = ZonedDateTime.now(KOREA);
+        // 카운트다운이 끝나는 시각 기준으로 판단 (23:50 백업이면 23:49 쯤 카운트다운 시작)
+        ZonedDateTime now = ZonedDateTime.now(KOREA).plusSeconds(countdownSeconds);
         LocalTime t = now.toLocalTime();
         if (t.isBefore(time) || t.isAfter(time.plusMinutes(10)) || running) return;
         if (now.toLocalDate().equals(lastAutoDay)) return;
@@ -100,11 +115,13 @@ public final class BackupFeature {
         } catch (IOException ignored) {
         }
         lastAutoDay = now.toLocalDate();
-        run("auto", plugin.getLogger()::info);
+        run("auto", countdownSeconds, plugin.getLogger()::info);
     }
 
-    /** 백업 시작 (메인 스레드에서 부름). kind = auto / manual */
-    public void run(String kind, Consumer<String> out) {
+    private int countdownTask = -1;
+
+    /** 백업 (메인 스레드에서 부름). kind = auto / manual, countdown 초 동안 채팅으로 알린 뒤 시작 */
+    public void run(String kind, int countdown, Consumer<String> out) {
         if (running) {
             out.accept("[GSS] 이미 백업 중입니다.");
             return;
@@ -125,6 +142,34 @@ public final class BackupFeature {
             return;
         }
         running = true;
+        if (countdown <= 0) {
+            begin(kind, out);
+            return;
+        }
+        out.accept("[GSS] " + countdown + "초 뒤 백업합니다 (채팅으로 알림 중)");
+        int[] left = {countdown};
+        countdownTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> {
+            int s = left[0]--;
+            if (s <= 0) {
+                Bukkit.getScheduler().cancelTask(countdownTask);
+                countdownTask = -1;
+                broadcast(startMessage, 0);
+                begin(kind, out);
+            } else if (s < 10) {
+                broadcast(countMessage, s);
+            } else if (s == countdown || s == 60 || s == 30 || s == 10) {
+                broadcast(warnMessage, s);
+            }
+        }, 0L, 20L).getTaskId();
+    }
+
+    private void broadcast(String text, int seconds) {
+        if (text == null || text.isBlank()) return;
+        Bukkit.getServer().broadcast(LEGACY.deserialize(text.replace("{seconds}", String.valueOf(seconds))));
+    }
+
+    /** 저장하고 복사 시작 */
+    private void begin(String kind, Consumer<String> out) {
         long t0 = System.currentTimeMillis();
         // 1) 지금 상태를 디스크에 저장, 복사하는 동안 자동 저장 멈춤
         Bukkit.savePlayers();

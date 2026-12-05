@@ -397,6 +397,12 @@ backup:
   keep: 5              # 이 개수보다 많으면 오래된 것부터 지움
   folder: "backups"    # 서버 폴더 기준
   min-free-gb: 5       # 디스크 남은 공간이 이보다 적으면 백업하지 않고 경고
+  # 백업 전 채팅 알림: 1분 전, 30초 전, 10초 전 (warn-message), 9초부터 1초마다 (countdown-message), 시작 (start-message)
+  # 자동 백업은 이만큼 일찍 카운트다운을 시작해 time 에 백업함. {seconds} = 남은 초, & 색 코드
+  countdown-seconds: 60
+  warn-message: "&e[백업] &f{seconds}초 후 서버 백업이 진행됩니다. 잠깐 끊길 수 있습니다."
+  countdown-message: "&e[백업] &f{seconds}"
+  start-message: "&e[백업] &f백업을 시작합니다."
 
 monitor:
   # 휴대폰 감시 앱(GSS 모니터)이 서버 자원을 읽어 가는 주소 (http://서버주소:port/status)
