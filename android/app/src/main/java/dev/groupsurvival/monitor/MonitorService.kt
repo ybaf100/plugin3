@@ -59,15 +59,24 @@ class MonitorService : Service() {
         while (scope.isActive) {
             val prefs = Prefs(this)
             val poll = StatusClient.fetch(this, prefs.address, prefs.token)
-            val (state, actions) = Alerts.next(prefs.alertState, poll, prefs.thresholds(), System.currentTimeMillis())
+            val mcName = prefs.mcAddress
+            val mc = if (mcName.isBlank() || poll == Poll.NoNetwork) null else McPing.check(this, mcName)
+            val (state, actions) = Alerts.next(prefs.alertState, poll, prefs.thresholds(), System.currentTimeMillis(), mc, mcName)
             prefs.alertState = state
             actions.forEach { Notifier.apply(this, it) }
-            Notifier.updateOngoing(this, summary(poll, state))
+            Notifier.updateOngoing(this, summary(poll, state, mc, mcName))
             delay(prefs.intervalSec * 1000L)
         }
     }
 
     /** 고정 알림 (제목, 내용, 상태 표시줄 칩에 들어갈 짧은 글자) */
+    private fun summary(poll: Poll, state: AlertState, mc: McResult?, mcName: String): Notifier.Live = when {
+        state.domainDown -> Notifier.Live("⚠ $mcName 접속 안 됨", (mc as? McResult.Fail)?.reason ?: "도메인으로 접속이 안 됩니다", "접속")
+        state.apiOnlyDown && poll is Poll.Fail -> Notifier.Live("상태 주소 응답 없음",
+            "$mcName 접속은 됨 · ${poll.reason}", "감시")
+        else -> summary(poll, state)
+    }
+
     private fun summary(poll: Poll, state: AlertState): Notifier.Live = when (poll) {
         is Poll.Ok -> {
             val s = poll.status

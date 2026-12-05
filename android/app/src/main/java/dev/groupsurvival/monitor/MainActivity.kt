@@ -127,13 +127,21 @@ private fun App() {
     var lastOkAt by remember { mutableLongStateOf(0L) }
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val history = remember { mutableStateListOf<Sample>() }
+    var mc by remember { mutableStateOf<McResult?>(null) }
 
     // 앱이 화면에 보이는 동안 3초마다 새로 읽기
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(configVersion, showSettings) {
         if (showSettings || !prefs.configured) return@LaunchedEffect
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var round = 0
             while (true) {
+                // 도메인 접속 확인은 15초마다 (서버 목록 새로고침과 같은 요청이라 너무 자주 하지 않음)
+                if (round++ % 5 == 0 && prefs.mcAddress.isNotBlank()) {
+                    launch { mc = withContext(Dispatchers.IO) { McPing.check(context, prefs.mcAddress) } }
+                } else if (prefs.mcAddress.isBlank()) {
+                    mc = null
+                }
                 val p = withContext(Dispatchers.IO) { StatusClient.fetch(context, prefs.address, prefs.token) }
                 poll = p
                 now = System.currentTimeMillis()
@@ -174,12 +182,13 @@ private fun App() {
             SettingsScreen(prefs, padding) {
                 configVersion++
                 poll = null
+                mc = null
                 lastOk = null
                 history.clear()
                 showSettings = false
             }
         } else {
-            Dashboard(prefs, padding, poll, lastOk, lastOkAt, now, history)
+            Dashboard(prefs, padding, poll, mc, lastOk, lastOkAt, now, history)
         }
     }
 }
@@ -188,7 +197,7 @@ private fun App() {
 
 @Composable
 private fun Dashboard(
-    prefs: Prefs, padding: PaddingValues, poll: Poll?, status: ServerStatus?, lastOkAt: Long, now: Long,
+    prefs: Prefs, padding: PaddingValues, poll: Poll?, mc: McResult?, status: ServerStatus?, lastOkAt: Long, now: Long,
     history: List<Sample>,
 ) {
     LazyColumn(
@@ -199,7 +208,8 @@ private fun Dashboard(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { StatusHeader(poll, status, lastOkAt, now) }
+        item { StatusHeader(poll, mc, status, lastOkAt, now) }
+        if (prefs.mcAddress.isNotBlank()) item { DomainCard(prefs.mcAddress, mc) }
         if (status != null) {
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -254,9 +264,13 @@ private fun Dashboard(
 }
 
 @Composable
-private fun StatusHeader(poll: Poll?, status: ServerStatus?, lastOkAt: Long, now: Long) {
+private fun StatusHeader(poll: Poll?, mc: McResult?, status: ServerStatus?, lastOkAt: Long, now: Long) {
     val (color, title, detail) = when (poll) {
         null -> Triple(Idle, "확인 중…", "")
+        is Poll.Fail if mc is McResult.Ok -> Triple(
+            Warn, "상태 주소 응답 없음",
+            "마인크래프트 접속은 되지만 감시용 상태 주소가 응답하지 않습니다 (${poll.reason})",
+        )
         Poll.NoNetwork -> Triple(Idle, "휴대폰 인터넷 없음", "인터넷이 연결되면 다시 확인합니다")
         Poll.Unauthorized -> Triple(Warn, "토큰이 맞지 않음", "서버 콘솔 gss monitor 로 토큰을 확인하세요")
         is Poll.Fail -> Triple(
@@ -289,6 +303,40 @@ private fun StatusHeader(poll: Poll?, status: ServerStatus?, lastOkAt: Long, now
                 InfoLine("지난번 종료", Fmt.previousShutdown(status.previousShutdown),
                     if (status.previousShutdown == "crash" || status.previousShutdown == "freeze") Warn else null)
                 InfoLine("마지막 확인", Fmt.ago(now - lastOkAt))
+            }
+        }
+    }
+}
+
+@Composable
+private fun DomainCard(name: String, mc: McResult?) {
+    val (color, title) = when (mc) {
+        null -> Idle to "확인 중…"
+        is McResult.Ok -> Good to "접속됨"
+        is McResult.Fail -> Bad to "접속 안 됨"
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("접속 주소", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).background(color, CircleShape))
+                Spacer(Modifier.width(8.dp))
+                Text(name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(title, style = MaterialTheme.typography.titleMedium, color = color)
+            }
+            Spacer(Modifier.height(6.dp))
+            when (mc) {
+                null -> Unit
+                is McResult.Ok -> {
+                    InfoLine("응답", "${mc.latencyMs} ms")
+                    InfoLine("연결된 곳", mc.target + if (mc.viaSrv) " (SRV)" else "")
+                    if (mc.version.isNotBlank()) InfoLine("버전", mc.version)
+                    if (mc.motd.isNotBlank()) InfoLine("서버 목록 문구", mc.motd.lines().joinToString(" / ") { it.trim() })
+                }
+                is McResult.Fail -> {
+                    InfoLine("이유", mc.reason, Bad)
+                    if (mc.target != null) InfoLine("시도한 곳", mc.target)
+                }
             }
         }
     }
@@ -523,6 +571,7 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
     val scope = rememberCoroutineScope()
     var address by rememberSaveable { mutableStateOf(prefs.address) }
     var token by rememberSaveable { mutableStateOf(prefs.token) }
+    var mcAddress by rememberSaveable { mutableStateOf(prefs.mcAddress) }
     var showToken by rememberSaveable { mutableStateOf(false) }
     var interval by rememberSaveable { mutableStateOf(prefs.intervalSec.toString()) }
     var heap by rememberSaveable { mutableStateOf(prefs.heapPercent.toString()) }
@@ -564,17 +613,33 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
             )
         }
         item {
+            OutlinedTextField(
+                value = mcAddress, onValueChange = { mcAddress = it },
+                label = { Text("마인크래프트 접속 주소") }, placeholder = { Text("예: hwanhee1.com") },
+                singleLine = true, modifier = Modifier.fillMaxWidth(),
+                supportingText = { Text("플레이어가 접속하는 주소. 이 주소로 접속되는지도 감시 (비우면 안 함)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            )
+        }
+        item {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button(onClick = {
                     testResult = "확인 중…"
                     scope.launch {
                         val p = withContext(Dispatchers.IO) { StatusClient.fetch(context, address, token.trim()) }
-                        testResult = when (p) {
-                            is Poll.Ok -> "연결 성공 · ${p.status.version}"
-                            is Poll.Fail -> "실패: ${p.reason}"
-                            Poll.Unauthorized -> "실패: 토큰이 틀림"
+                        val api = when (p) {
+                            is Poll.Ok -> "상태 주소: 성공 · ${p.status.version}"
+                            is Poll.Fail -> "상태 주소: 실패 (${p.reason})"
+                            Poll.Unauthorized -> "상태 주소: 실패 (토큰이 틀림)"
                             Poll.NoNetwork -> "휴대폰 인터넷 없음"
                         }
+                        val domain = if (mcAddress.isBlank()) "" else {
+                            when (val m = withContext(Dispatchers.IO) { McPing.check(context, mcAddress) }) {
+                                is McResult.Ok -> "\n${mcAddress.trim()}: 접속됨 · ${m.latencyMs} ms"
+                                is McResult.Fail -> "\n${mcAddress.trim()}: 실패 (${m.reason})"
+                            }
+                        }
+                        testResult = api + domain
                     }
                 }, enabled = address.isNotBlank() && token.isNotBlank()) { Text("연결 테스트") }
                 Text(testResult, style = MaterialTheme.typography.bodySmall)
@@ -616,6 +681,10 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
                     val changedServer = address.trim() != prefs.address || token.trim() != prefs.token
                     prefs.address = address
                     prefs.token = token
+                    if (mcAddress.trim() != prefs.mcAddress) {
+                        prefs.mcAddress = mcAddress
+                        prefs.alertState = prefs.alertState.copy(mcFailCount = 0, domainDown = false, apiOnlyDown = false)
+                    }
                     interval.toIntOrNull()?.let { prefs.intervalSec = it }
                     heap.toIntOrNull()?.let { prefs.heapPercent = it }
                     sys.toIntOrNull()?.let { prefs.sysFreeMb = it }

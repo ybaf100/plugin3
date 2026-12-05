@@ -18,6 +18,11 @@ class Prefs(context: Context) {
         get() = sp.getString("address", "") ?: ""
         set(v) = sp.edit().putString("address", v.trim()).apply()
 
+    /** 플레이어가 접속하는 마인크래프트 주소 (도메인). 비우면 도메인 접속 확인 안 함 */
+    var mcAddress: String
+        get() = sp.getString("mcAddress", "hwanhee1.com") ?: ""
+        set(v) = sp.edit().putString("mcAddress", v.trim()).apply()
+
     var token: String
         get() = sp.getString("token", "") ?: ""
         set(v) = sp.edit().putString("token", v.trim()).apply()
@@ -61,6 +66,9 @@ class Prefs(context: Context) {
             sysLow = sp.getBoolean("a.sys", false),
             bootId = sp.getString("a.boot", null),
             downSince = sp.getLong("a.downSince", 0),
+            mcFailCount = sp.getInt("a.mcFail", 0),
+            domainDown = sp.getBoolean("a.domain", false),
+            apiOnlyDown = sp.getBoolean("a.apiOnly", false),
         )
         set(v) = sp.edit()
             .putInt("a.fail", v.failCount)
@@ -71,6 +79,9 @@ class Prefs(context: Context) {
             .putBoolean("a.sys", v.sysLow)
             .putString("a.boot", v.bootId)
             .putLong("a.downSince", v.downSince)
+            .putInt("a.mcFail", v.mcFailCount)
+            .putBoolean("a.domain", v.domainDown)
+            .putBoolean("a.apiOnly", v.apiOnlyDown)
             .apply()
 
     val configured: Boolean get() = address.isNotBlank() && token.isNotBlank()

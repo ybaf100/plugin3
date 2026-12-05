@@ -10,6 +10,12 @@ data class AlertState(
     val sysLow: Boolean = false,
     val bootId: String? = null,
     val downSince: Long = 0,
+    /** 도메인(마인크래프트 접속 주소) 연속 실패 횟수 */
+    val mcFailCount: Int = 0,
+    /** 서버는 켜져 있는데 도메인으로 접속이 안 됨 */
+    val domainDown: Boolean = false,
+    /** 도메인으로 접속은 되는데 상태 주소(감시용 포트)만 응답 없음 */
+    val apiOnlyDown: Boolean = false,
 )
 
 data class Thresholds(val heapPercent: Int, val sysFreeMb: Int)
@@ -28,34 +34,85 @@ object AlertIds {
     const val HEAP = 12
     const val SYS = 13
     const val AUTH = 14
+    const val DOMAIN = 15
+    const val API = 16
 }
 
 object Alerts {
-    /** 연속으로 이만큼 실패하면 꺼진 것으로 봄 (일시적인 끊김은 무시) */
+    /** 연속으로 이만큼 실패하면 안 되는 것으로 봄 (일시적인 끊김은 무시) */
     const val FAILS_FOR_DOWN = 2
 
-    fun next(state: AlertState, poll: Poll, th: Thresholds, now: Long): Pair<AlertState, List<AlertAction>> {
+    /**
+     * @param mc 도메인 접속 확인 결과 (도메인을 안 정했으면 null)
+     * @param mcName 알림에 보일 도메인 이름
+     */
+    fun next(
+        state: AlertState, poll: Poll, th: Thresholds, now: Long,
+        mc: McResult? = null, mcName: String = "도메인",
+    ): Pair<AlertState, List<AlertAction>> {
+        // 휴대폰 인터넷이 없으면 아무것도 판단하지 않음
+        if (poll == Poll.NoNetwork) return state to emptyList()
         val out = mutableListOf<AlertAction>()
-        var s = state
+        var s = state.copy(
+            failCount = if (poll is Poll.Fail) state.failCount + 1 else 0,
+            mcFailCount = if (mc is McResult.Fail) state.mcFailCount + 1 else 0,
+        )
+        val apiReachable = poll is Poll.Ok || poll == Poll.Unauthorized
+        val apiBad = s.failCount >= FAILS_FOR_DOWN
+        val mcBad = mc != null && s.mcFailCount >= FAILS_FOR_DOWN
+        val mcOk = mc is McResult.Ok
+        val mcReason = (mc as? McResult.Fail)?.reason
+
+        // ── 서버 꺼짐: 상태 주소도, 도메인 접속도 안 됨 (도메인을 안 정했으면 상태 주소만으로 판단)
+        if (apiBad && (mc == null || mcBad) && !s.down) {
+            s = s.copy(down = true, downSince = now, stalled = false, domainDown = false, apiOnlyDown = false)
+            out += AlertAction.Cancel(AlertIds.STALL)
+            out += AlertAction.Cancel(AlertIds.DOMAIN)
+            out += AlertAction.Cancel(AlertIds.API)
+            val why = (poll as? Poll.Fail)?.reason ?: ""
+            out += AlertAction.Show(AlertIds.POWER, Level.URGENT, "서버 꺼짐",
+                "서버가 응답하지 않습니다: $why" + if (mc != null) " · $mcName 접속도 안 됨" else "")
+        }
+
+        // ── 꺼졌던 서버에 도메인으로는 다시 접속되는데 상태 주소만 아직 응답 없음
+        if (s.down && apiBad && mcOk) {
+            s = s.copy(down = false, downSince = 0, apiOnlyDown = true)
+            out += AlertAction.Show(AlertIds.POWER, Level.INFO, "서버 접속 복구", "$mcName 으로 다시 접속됩니다.")
+            out += apiOnlyAlert(poll, mcName)
+        } else if (apiBad && mcOk && !s.down && !s.apiOnlyDown) {
+            // ── 도메인 접속은 되는데 상태 주소만 응답 없음 (감시 포트가 막혔거나 플러그인 문제)
+            s = s.copy(apiOnlyDown = true)
+            out += apiOnlyAlert(poll, mcName)
+        } else if (!apiBad && s.apiOnlyDown) {
+            s = s.copy(apiOnlyDown = false)
+            out += AlertAction.Cancel(AlertIds.API)
+        }
+
+        // ── 서버는 켜져 있는데 도메인으로 접속이 안 됨 (DNS, 포트포워딩, 방화벽)
+        if (apiReachable && mcBad && !s.domainDown) {
+            s = s.copy(domainDown = true)
+            out += AlertAction.Show(AlertIds.DOMAIN, Level.URGENT, "$mcName 접속 안 됨",
+                "서버는 켜져 있지만 $mcName 으로 접속이 안 됩니다: $mcReason. 도메인(DNS)이나 포트 설정을 확인하세요.")
+        } else if (s.domainDown && mcOk) {
+            s = s.copy(domainDown = false)
+            out += AlertAction.Show(AlertIds.DOMAIN, Level.INFO, "$mcName 접속 복구", "$mcName 으로 다시 접속됩니다.")
+        } else if (s.domainDown && mc == null) {
+            s = s.copy(domainDown = false)
+            out += AlertAction.Cancel(AlertIds.DOMAIN)
+        }
+
         when (poll) {
-            Poll.NoNetwork -> return state to emptyList()
+            Poll.NoNetwork, is Poll.Fail -> Unit
 
             Poll.Unauthorized -> {
-                s = s.copy(failCount = 0)
+                if (s.down) {
+                    s = s.copy(down = false, downSince = 0)
+                    out += AlertAction.Show(AlertIds.POWER, Level.INFO, "서버 연결 복구", "다시 응답합니다.")
+                }
                 if (!s.authError) {
                     s = s.copy(authError = true)
                     out += AlertAction.Show(AlertIds.AUTH, Level.WARNING, "토큰이 맞지 않음",
                         "서버는 켜져 있지만 앱의 토큰이 틀립니다. 콘솔 gss monitor 로 확인하세요.")
-                }
-            }
-
-            is Poll.Fail -> {
-                s = s.copy(failCount = s.failCount + 1)
-                if (s.failCount >= FAILS_FOR_DOWN && !s.down) {
-                    s = s.copy(down = true, downSince = now, stalled = false)
-                    out += AlertAction.Cancel(AlertIds.STALL)
-                    out += AlertAction.Show(AlertIds.POWER, Level.URGENT, "서버 꺼짐",
-                        "서버가 응답하지 않습니다: ${poll.reason}")
                 }
             }
 
@@ -83,7 +140,7 @@ object Alerts {
                     out += AlertAction.Show(AlertIds.POWER, Level.INFO, "서버 연결 복구",
                         "다시 응답합니다 (재시작은 없었음).")
                 }
-                s = s.copy(failCount = 0, down = false, downSince = 0, bootId = st.bootId)
+                s = s.copy(down = false, downSince = 0, bootId = st.bootId)
 
                 // 메인 스레드 멈춤 (= 서버 렉으로 굳음, 오래 가면 Paper 가 강제 종료)
                 if (st.stalled && !s.stalled) {
@@ -123,4 +180,10 @@ object Alerts {
         }
         return s to out
     }
+
+    private fun apiOnlyAlert(poll: Poll, mcName: String) = AlertAction.Show(
+        AlertIds.API, Level.WARNING, "상태 주소 응답 없음",
+        "$mcName 으로 마인크래프트 접속은 되지만 감시용 상태 주소가 응답하지 않습니다" +
+            ((poll as? Poll.Fail)?.reason?.let { ": $it" } ?: "") + ". RAM·멈춤 감시가 안 되는 상태입니다.",
+    )
 }

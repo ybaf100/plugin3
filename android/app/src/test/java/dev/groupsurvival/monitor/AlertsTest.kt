@@ -89,4 +89,45 @@ class AlertsTest {
         assertEquals("http://a.b:1/status", StatusClient.url("http://a.b:1/"))
         assertEquals("https://x/y", StatusClient.url("https://x/y"))
     }
+
+    private val ok = McResult.Ok(30, "Paper", "", "mc.hwanhee1.com:25565", true)
+    private val bad = McResult.Fail("연결 거부됨", "mc.hwanhee1.com:25565")
+
+    @Test fun domainDownWhileServerUp() {
+        var st = Alerts.next(AlertState(), Poll.Ok(status()), th, 0, ok, "hwanhee1.com").first
+        val (s1, a1) = Alerts.next(st, Poll.Ok(status()), th, 1, bad, "hwanhee1.com")
+        assertTrue(a1.isEmpty())
+        val (s2, a2) = Alerts.next(s1, Poll.Ok(status()), th, 2, bad, "hwanhee1.com")
+        assertEquals(listOf("hwanhee1.com 접속 안 됨"), titles(a2))
+        val (_, a3) = Alerts.next(s2, Poll.Ok(status()), th, 3, ok, "hwanhee1.com")
+        assertEquals(listOf("hwanhee1.com 접속 복구"), titles(a3))
+    }
+
+    @Test fun bothFailIsServerDownOnly() {
+        val st = Alerts.next(AlertState(), Poll.Ok(status()), th, 0, ok, "d").first
+        val s1 = Alerts.next(st, Poll.Fail("x"), th, 1, bad, "d").first
+        val (s2, a2) = Alerts.next(s1, Poll.Fail("x"), th, 2, bad, "d")
+        assertEquals(listOf("서버 꺼짐"), titles(a2))
+        assertTrue(!s2.domainDown)
+    }
+
+    @Test fun apiFailsButDomainWorks() {
+        val st = Alerts.next(AlertState(), Poll.Ok(status()), th, 0, ok, "d").first
+        val s1 = Alerts.next(st, Poll.Fail("x"), th, 1, ok, "d").first
+        val (s2, a2) = Alerts.next(s1, Poll.Fail("x"), th, 2, ok, "d")
+        assertEquals(listOf("상태 주소 응답 없음"), titles(a2))
+        assertTrue(!s2.down)
+        val (_, a3) = Alerts.next(s2, Poll.Ok(status()), th, 3, ok, "d")
+        assertEquals(listOf(AlertAction.Cancel(AlertIds.API)), a3)
+    }
+
+    @Test fun downThenDomainBackFirst() {
+        val st = Alerts.next(AlertState(), Poll.Ok(status()), th, 0, ok, "d").first
+        var s = Alerts.next(st, Poll.Fail("x"), th, 1, bad, "d").first
+        s = Alerts.next(s, Poll.Fail("x"), th, 2, bad, "d").first
+        assertTrue(s.down)
+        val (s3, a3) = Alerts.next(s, Poll.Fail("x"), th, 3, ok, "d")
+        assertEquals(listOf("서버 접속 복구", "상태 주소 응답 없음"), titles(a3))
+        assertTrue(!s3.down && s3.apiOnlyDown)
+    }
 }
