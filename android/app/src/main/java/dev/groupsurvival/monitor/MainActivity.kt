@@ -416,10 +416,12 @@ private fun MonitoringCard(prefs: Prefs) {
     var on by remember { mutableStateOf(prefs.monitoring) }
     val pm = context.getSystemService(PowerManager::class.java)
     var batteryOk by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(context.packageName)) }
+    var liveAllowed by remember { mutableStateOf(Notifier.liveUpdateAllowed(context)) }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             batteryOk = pm.isIgnoringBatteryOptimizations(context.packageName)
+            liveAllowed = Notifier.liveUpdateAllowed(context)
         }
     }
 
@@ -482,6 +484,29 @@ private fun MonitoringCard(prefs: Prefs) {
                     runCatching { context.startActivity(intent) }
                 }) { Text("배터리 최적화에서 빼기") }
             }
+            if (prefs.liveUpdate) {
+                Text(
+                    when (liveAllowed) {
+                        null -> "실시간 현황(Now Bar)은 Android 16 / One UI 8 이상에서만 됩니다."
+                        false -> "이 앱의 실시간 알림이 꺼져 있어 Now Bar·상태 표시줄 칩에 안 뜹니다."
+                        true -> "감시를 켜면 Now Bar·상태 표시줄 칩에 서버 상태가 뜹니다. 갤럭시에서 안 뜨면 개발자 옵션의 \"모든 앱의 실시간 알림\"을 켜 보세요."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (liveAllowed == false) Bad else MaterialTheme.colorScheme.onSecondaryContainer,
+                )
+                if (liveAllowed == false && Build.VERSION.SDK_INT >= 36) {
+                    Button(onClick = {
+                        val intent = Intent(Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        runCatching { context.startActivity(intent) }.onFailure {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+                            }
+                        }
+                    }) { Text("실시간 알림 켜기") }
+                }
+            }
             OutlinedButton(onClick = {
                 Notifier.ensureChannels(context)
                 Notifier.apply(context, AlertAction.Show(99, Level.URGENT, "테스트 알림", "서버가 꺼지면 이렇게 알림이 옵니다."))
@@ -503,6 +528,7 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
     var heap by rememberSaveable { mutableStateOf(prefs.heapPercent.toString()) }
     var sys by rememberSaveable { mutableStateOf(prefs.sysFreeMb.toString()) }
     var keepAwake by rememberSaveable { mutableStateOf(prefs.keepAwake) }
+    var liveUpdate by rememberSaveable { mutableStateOf(prefs.liveUpdate) }
     var testResult by remember { mutableStateOf("") }
 
     LazyColumn(
@@ -575,6 +601,16 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
             }
         }
         item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("실시간 현황 (Now Bar)", style = MaterialTheme.typography.bodyLarge)
+                    Text("감시 중 알림을 갤럭시 Now Bar·잠금화면·상태 표시줄 칩에 표시 (Android 16 / One UI 8 이상)",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = liveUpdate, onCheckedChange = { liveUpdate = it })
+            }
+        }
+        item {
             Button(
                 onClick = {
                     val changedServer = address.trim() != prefs.address || token.trim() != prefs.token
@@ -584,6 +620,7 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
                     heap.toIntOrNull()?.let { prefs.heapPercent = it }
                     sys.toIntOrNull()?.let { prefs.sysFreeMb = it }
                     prefs.keepAwake = keepAwake
+                    prefs.liveUpdate = liveUpdate
                     if (changedServer) prefs.alertState = AlertState()
                     if (prefs.monitoring) MonitorService.start(context)
                     onSaved()

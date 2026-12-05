@@ -46,6 +46,11 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("keepAwake", true)
         set(v) = sp.edit().putBoolean("keepAwake", v).apply()
 
+    /** 감시 알림을 실시간 업데이트로 올려 달라고 요청 (갤럭시 Now Bar, 상태 표시줄 칩) */
+    var liveUpdate: Boolean
+        get() = sp.getBoolean("liveUpdate", true)
+        set(v) = sp.edit().putBoolean("liveUpdate", v).apply()
+
     var alertState: AlertState
         get() = AlertState(
             failCount = sp.getInt("a.fail", 0),

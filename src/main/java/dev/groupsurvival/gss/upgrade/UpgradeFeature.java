@@ -578,7 +578,10 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
                 if (!stillOpen(player, menu)) return;
                 click(player);
                 if (slot != menu.backSlot()) return;
-                open(player, menu.tab()); // 대화창이 열리면서 투입함은 닫힘
+                // 투입함을 먼저 닫아야 함: 열린 채로 대화창을 띄우면 클라이언트가 투입함을 "이전 화면"으로 기억해서
+                // 메뉴에서 닫기를 눌렀을 때 투입함으로 돌아감
+                player.closeInventory();
+                open(player, menu.tab());
             }, null);
             return;
         }

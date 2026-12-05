@@ -38,7 +38,7 @@ class MonitorService : Service() {
             return START_NOT_STICKY
         }
         Notifier.ensureChannels(this)
-        val notification = Notifier.ongoing(this, "서버 확인 준비 중…")
+        val notification = Notifier.ongoing(this, Notifier.Live("서버 확인 중", "서버 확인 준비 중…", "확인 중"))
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(Notifier.ONGOING_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -67,15 +67,24 @@ class MonitorService : Service() {
         }
     }
 
-    private fun summary(poll: Poll, state: AlertState): String = when (poll) {
+    /** 고정 알림 (제목, 내용, 상태 표시줄 칩에 들어갈 짧은 글자) */
+    private fun summary(poll: Poll, state: AlertState): Notifier.Live = when (poll) {
         is Poll.Ok -> {
             val s = poll.status
-            val head = if (s.stalled) "⚠ 멈춤" else String.format("TPS %.1f", s.tps1)
-            "$head · RAM ${Fmt.gb(s.heapUsed)}/${Fmt.gb(s.heapMax)}GB · CPU ${Fmt.percent(s.processCpu * 100)}"
+            val detail = String.format("TPS %.1f", s.tps1) +
+                " · RAM ${Fmt.gb(s.heapUsed)}/${Fmt.gb(s.heapMax)}GB · CPU ${Fmt.percent(s.processCpu * 100)}"
+            when {
+                s.stalled -> Notifier.Live("⚠ 서버 멈춤", "${s.tickAgoMs / 1000}초째 멈춤 · $detail", "멈춤")
+                state.heapHigh || state.sysLow -> Notifier.Live("⚠ 서버 RAM 부족", detail, "RAM")
+                s.tps1 < 15 -> Notifier.Live("서버 느림", detail, String.format("TPS %d", s.tps1.toInt()))
+                else -> Notifier.Live("서버 정상", detail, String.format("TPS %d", s.tps1.toInt()))
+            }
         }
-        is Poll.Fail -> if (state.down) "⚠ 서버 꺼짐: ${poll.reason}" else "응답 없음, 다시 확인 중… (${poll.reason})"
-        Poll.Unauthorized -> "⚠ 토큰이 맞지 않음"
-        Poll.NoNetwork -> "휴대폰 인터넷 연결 없음 (확인 보류)"
+        is Poll.Fail ->
+            if (state.down) Notifier.Live("⚠ 서버 꺼짐", poll.reason, "꺼짐")
+            else Notifier.Live("서버 응답 없음", "다시 확인 중… (${poll.reason})", "확인 중")
+        Poll.Unauthorized -> Notifier.Live("⚠ 토큰이 맞지 않음", "앱 설정의 토큰을 확인하세요", "토큰")
+        Poll.NoNetwork -> Notifier.Live("서버 감시 대기", "휴대폰 인터넷 연결 없음 (확인 보류)", "대기")
     }
 
     private fun updateWakeLock(keepAwake: Boolean) {
@@ -113,6 +122,7 @@ class MonitorService : Service() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val prefs = Prefs(context)
         if (prefs.monitoring && prefs.configured) MonitorService.start(context)
     }
@@ -120,17 +130,22 @@ class BootReceiver : BroadcastReceiver() {
 
 object Notifier {
     const val ONGOING_ID = 1
-    private const val CH_ONGOING = "ongoing"
+    /** 실시간 업데이트는 중요도 '최소' 채널에서는 안 되므로 '낮음' 채널 (소리·진동 없음) */
+    private const val CH_ONGOING = "status"
+    private const val OLD_CH_ONGOING = "ongoing"
     private const val CH_URGENT = "urgent"
     private const val CH_WARNING = "warning"
     private const val CH_INFO = "info"
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel(OLD_CH_ONGOING)
         nm.createNotificationChannels(listOf(
-            NotificationChannel(CH_ONGOING, "감시 중 표시", NotificationManager.IMPORTANCE_MIN).apply {
-                description = "백그라운드 감시가 켜져 있다는 고정 알림"
+            NotificationChannel(CH_ONGOING, "감시 중 표시 (실시간 현황)", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "서버 상태를 계속 보여 주는 고정 알림. 갤럭시 Now Bar·상태 표시줄 칩에도 표시"
                 setShowBadge(false)
+                setSound(null, null)
+                enableVibration(false)
             },
             NotificationChannel(CH_URGENT, "서버 꺼짐·터짐·멈춤", NotificationManager.IMPORTANCE_HIGH).apply {
                 description = "서버가 꺼지거나 터지거나 멈췄을 때"
@@ -151,25 +166,40 @@ object Notifier {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    fun ongoing(context: Context, text: String): Notification {
+    /** 고정 알림 내용. chip = 상태 표시줄 칩·Now Bar 에 들어가는 아주 짧은 글자 */
+    data class Live(val title: String, val text: String, val chip: String)
+
+    fun ongoing(context: Context, live: Live): Notification {
         val stop = PendingIntent.getService(
             context, 1, Intent(context, MonitorService::class.java).setAction(MonitorService.ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
-        return Notification.Builder(context, CH_ONGOING)
+        val builder = Notification.Builder(context, CH_ONGOING)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("서버 감시 중")
-            .setContentText(text)
+            .setContentTitle(live.title)
+            .setContentText(live.text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setShowWhen(false)
             .setContentIntent(openApp(context))
             .addAction(Notification.Action.Builder(null, "감시 끄기", stop).build())
-            .build()
+        if (Prefs(context).liveUpdate) {
+            // 실시간 업데이트(Live Updates) 요청: Android 16 QPR1+ 에서 상태 표시줄 칩, One UI 8+ 에서 Now Bar.
+            // 예전 안드로이드에서는 그냥 무시되는 값
+            builder.extras.putBoolean("android.requestPromotedOngoing", true)
+            if (Build.VERSION.SDK_INT >= 36) builder.setShortCriticalText(live.chip)
+        }
+        return builder.build()
     }
 
-    fun updateOngoing(context: Context, text: String) {
-        context.getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing(context, text))
+    fun updateOngoing(context: Context, live: Live) {
+        context.getSystemService(NotificationManager::class.java).notify(ONGOING_ID, ongoing(context, live))
     }
+
+    /** 사용자가 이 앱의 실시간 업데이트를 꺼 두지 않았는지 (Android 16 미만이면 null = 해당 없음) */
+    fun liveUpdateAllowed(context: Context): Boolean? =
+        if (Build.VERSION.SDK_INT >= 36) context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
+        else null
 
     fun apply(context: Context, action: AlertAction) {
         val nm = context.getSystemService(NotificationManager::class.java)
