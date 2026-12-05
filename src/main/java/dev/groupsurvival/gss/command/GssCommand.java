@@ -63,6 +63,12 @@ public final class GssCommand implements CommandExecutor {
             case "maintenance" -> maintenance(sender, args);
             case "state" -> state.status().forEach(sender::sendMessage);
             case "exhausted" -> exhausted(sender, args);
+            case "monitor" -> {
+                var monitor = dev.groupsurvival.gss.feature.MonitorFeature.current();
+                if (monitor == null) sender.sendMessage("[GSS] 모니터가 꺼져 있습니다.");
+                else if (args.length >= 2 && args[1].equalsIgnoreCase("newtoken")) monitor.newToken(sender::sendMessage);
+                else monitor.status().forEach(sender::sendMessage);
+            }
             case "discord" -> {
                 if (discord == null) sender.sendMessage("[GSS] 디스코드 봇이 꺼져 있습니다 (discord.enabled).");
                 else if (args.length >= 2 && args[1].equalsIgnoreCase("reload")) discord.reload(sender::sendMessage);
@@ -108,6 +114,7 @@ public final class GssCommand implements CommandExecutor {
                 sender.sendMessage("        gss maintenance <on [이유]|off>  (점검 모드)");
                 sender.sendMessage("        gss state  (서버 상태 확인)");
                 sender.sendMessage("        gss discord [reload|test [문구]|unlink <닉네임|디스코드ID>]  (디스코드 봇 상태 / 설정 다시 읽기 / 테스트 메시지 / 연결 해제)");
+                sender.sendMessage("        gss monitor [newtoken]  (휴대폰 감시 앱 주소·토큰 확인 / 토큰 새로 만들기)");
                 sender.sendMessage("        gss notice [reload]  (접속 공지 보기 / Gist 에서 다시 받아오기)");
                 sender.sendMessage("        gss exhausted <add|remove|list|recheck> [재료]  (맵에서 다 떨어진 강화 재료 → 대체 재료)");
                 sender.sendMessage("        gss logs [scan]  (월드보더 안에서 발견된 원목 종류 / 이미 생성된 청크 검사)");

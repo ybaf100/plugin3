@@ -88,6 +88,8 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `gss discord test [문구]` | 채널에 `[테스트] 문구` 보내 보기 (문구 생략 시 오픈 안내 문구). 토큰·채널 ID·권한 확인용 |
 | `gss discord reload` | `config.yml`의 `discord` 설정만 다시 읽고 다시 연결 (서버 재시작 필요 없음) |
 | `gss discord unlink <닉네임\|디스코드ID>` | 디스코드 등록 해제 + 화이트리스트에서 빼기 |
+| `gss monitor` | 휴대폰 감시 앱용 포트·토큰, 지난번 종료가 정상이었는지 |
+| `gss monitor newtoken` | 감시 앱 토큰 새로 만들기 (예전 토큰은 바로 막힘) |
 
 - 게임 안에서는 OP라도 실행할 수 없고 콘솔(RCON 포함)에서만 됩니다.
 - 강화 단계를 바꾸면 그 단계에 넣어 둔 재료는 초기화됩니다. 접속 중인 플레이어만 바꿀 수 있습니다.
@@ -446,6 +448,26 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 - 안 될 때: 콘솔 `gss discord`의 "마지막 문제"에 원인이 나옵니다 (토큰 오류, MESSAGE CONTENT INTENT 꺼짐, 채널 ID 틀림, 채널 권한 없음 등).
 - 토큰은 비밀번호와 같습니다. 남에게 보여 주거나 저장소에 올리지 마세요. 유출되면 개발자 포털에서 Reset Token.
 
+### 휴대폰 감시 앱 (GSS 모니터, Android)
+서버 자원을 휴대폰으로 보고, 서버가 꺼지거나 터지면 알림을 받습니다. 앱 코드는 `android/` 폴더, APK는 GitHub Actions `Android` 작업의 아티팩트(`GSS-Monitor-apk`).
+
+- 플러그인이 `http://서버주소:25580/status`로 서버 자원만 알려 줍니다 (`monitor.port`). 토큰(`monitor.token`, 첫 실행 때 자동 생성)이 맞아야 응답합니다.
+- **플레이어 정보는 보내지 않습니다.** 이름, 인원 수, 위치 모두 없음. 엔티티 수에서도 플레이어는 뺍니다.
+- 보내는 것: TPS(1·5·15분), MSPT, 메인 스레드 멈춤 여부, 마인크래프트 힙 RAM(사용·최대·GC 뒤 남는 양), 서버 컴퓨터 RAM(전체·남은 양), CPU(서버·컴퓨터 전체), 디스크, 스레드 수, 불러온 청크·엔티티 수, 가동 시간, 서버 상태(오픈 전·운영 중·점검 중), **지난번 종료가 정상이었는지**
+- 지난번 종료: 켜질 때 `monitor-state.yml`에 "켜져 있음"을 적고 정상 종료 때 지웁니다. 다음에 켤 때 남아 있으면 **비정상 종료(터짐)**, 메인 스레드가 15초 넘게 멈춘 채로 꺼졌으면 **멈춤**으로 표시합니다.
+- 앱 알림
+  | 알림 | 언제 |
+  |---|---|
+  | 서버 꺼짐 | 두 번 연속 응답이 없을 때 (휴대폰 인터넷이 없을 때는 판단하지 않음) |
+  | 서버가 터졌다가 / 멈췄다가 다시 켜짐 | 다시 켜졌는데 지난번 종료가 비정상이었을 때 (꺼진 시간도 표시) |
+  | 서버 다시 켜짐 | 정상 재시작 |
+  | 서버 멈춤 | 메인 스레드가 10초 넘게 멈춤 (렉으로 굳음) |
+  | 서버 RAM 부족 | GC 뒤에도 최대 힙의 85% 이상 사용 (앱에서 바꿈) |
+  | 서버 컴퓨터 RAM 부족 | 컴퓨터 전체 남은 RAM 500MB 미만 (앱에서 바꿈) |
+- 같은 알림은 한 번만 오고, 정상으로 돌아오면 다시 올 수 있게 됩니다.
+- 앱은 백그라운드에서 30초마다(설정 가능) 확인합니다. 휴대폰 배터리 최적화에서 앱을 빼야 화면이 꺼져 있어도 제때 옵니다 (앱 안 버튼).
+- 주의: 주소가 `http`라서 토큰이 암호화되지 않고 오갑니다. 토큰이 새었다고 생각되면 `gss monitor newtoken`. 토큰으로 볼 수 있는 건 위의 서버 자원뿐입니다.
+
 ### 3명 이상 모임 기록
 - 3명 이상이 24블록 안에 1분 넘게 함께 있으면 `과밀.log`에 기록만 합니다. **패널티는 없습니다.**
 - 서로 연결된 사람끼리 한 무리로 봅니다. 예를 들어 A–B, B–C가 가까우면 A·B·C가 한 무리입니다.
@@ -572,6 +594,10 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `border-logs.base-stage` | `3` | "보더 안에 있는지" 판단 기준 단계 (보더가 더 넓어지면 함께 넓어짐) |
 | `join-notice.gist-url` | `https://gist.github.com/ybaf100/36effef43699a5f855b787eb85239e6a` | 접속 공지 Gist 주소 (비어 있으면 켤 때 이 주소로 채움) |
 | `join-notice.refresh-minutes` | `10` | Gist 를 다시 받아오는 간격 (분) |
+| `monitor.enabled` | `true` | 휴대폰 감시 앱용 상태 주소 |
+| `monitor.port` | `25580` | 감시 앱이 접속하는 포트 (호스팅·방화벽에서 열어야 함) |
+| `monitor.bind` | `"0.0.0.0"` | 열 주소 (보통 그대로) |
+| `monitor.token` | 자동 생성 | 감시 앱에 넣는 토큰 (`gss monitor`로 확인) |
 | `offline-body.enabled` | `true` | 교전 중 로그아웃 시 잠든 몸 |
 | `offline-body.combat-seconds` | `30` | 플레이어끼리 피해를 주고받은 뒤 이 시간 안에 나가면 교전 중 |
 | `group-log.enabled` | `true` | 3명 이상 모임 기록 |
@@ -645,6 +671,12 @@ GitHub Actions가 푸시할 때마다 빌드하고 jar를 아티팩트(`GroupSur
 ./gradlew build
 ```
 결과물: `build/libs/GroupSurvivalSystem-1.0.0.jar`
+
+감시 앱 (JDK 21, Android SDK 필요):
+```bash
+cd android && ./gradlew assembleRelease
+```
+결과물: `android/app/build/outputs/apk/release/app-release.apk`. 서명 키 `android/app/gss-monitor.jks`가 저장소에 있어서, 새 버전을 지우지 않고 덮어 설치할 수 있습니다.
 
 ---
 

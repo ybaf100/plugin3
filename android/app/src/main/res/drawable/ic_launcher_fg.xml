@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 108dp 캔버스, 가운데 66dp 안에 그림: 서버 상자 + 심장 박동선 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M32,34 L76,34 Q80,34 80,38 L80,70 Q80,74 76,74 L32,74 Q28,74 28,70 L28,38 Q28,34 32,34 Z" />
+    <path android:strokeColor="#6EE7A0" android:strokeWidth="4" android:strokeLineJoin="round"
+        android:strokeLineCap="round" android:fillColor="#00000000"
+        android:pathData="M34,56 L44,56 L49,45 L56,66 L61,52 L64,56 L74,56" />
+</vector>

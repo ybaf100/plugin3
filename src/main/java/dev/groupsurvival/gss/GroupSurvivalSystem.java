@@ -49,6 +49,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
     private BorderLogFeature borderLogs;
     private dev.groupsurvival.gss.feature.DiscordWhitelistFeature discord;
     private dev.groupsurvival.gss.feature.BottleCampfireFeature bottleCampfire;
+    private dev.groupsurvival.gss.feature.MonitorFeature monitor;
 
     @Override
     public void onEnable() {
@@ -56,6 +57,9 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         addMissingConfig();
         fileLog = new FileLog(getDataFolder().toPath(), getLogger());
         apolloPresent = Bukkit.getPluginManager().isPluginEnabled("Apollo-Bukkit");
+
+        monitor = new dev.groupsurvival.gss.feature.MonitorFeature(this); // 휴대폰 감시 앱용 (플레이어 정보 없음)
+        monitor.start();
 
         HiddenWorlds hiddenWorlds = new HiddenWorlds(this);
         register(hiddenWorlds);
@@ -208,6 +212,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (borderLogs != null) borderLogs.save();
         if (discord != null) discord.shutdown();
         if (bottleCampfire != null) bottleCampfire.stop();
+        if (monitor != null) monitor.shutdown();
         if (PacketEvents.getAPI() != null) {
             for (PacketListenerCommon listener : packetListeners) {
                 PacketEvents.getAPI().getEventManager().unregisterListener(listener);

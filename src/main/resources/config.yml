@@ -373,6 +373,17 @@ join-notice:
     [title] &6&lGroup Survival V
     [subtitle] &e%day_text%
 
+monitor:
+  # 휴대폰 감시 앱(GSS 모니터)이 서버 자원을 읽어 가는 주소 (http://서버주소:port/status)
+  # 보내는 것: TPS, RAM, CPU, 디스크, 청크/엔티티 수, 가동 시간, 지난번 종료가 정상이었는지
+  # 보내지 않는 것: 플레이어 이름·인원 수·위치 등 플레이어 정보 전부
+  # 이 포트를 호스팅/방화벽에서 열어야 휴대폰에서 접속됨. 주소·토큰 확인: 콘솔 gss monitor
+  enabled: true
+  port: 25580
+  bind: "0.0.0.0"
+  # 비워두면 첫 실행 때 자동으로 만들어 저장 (앱에 넣는 비밀번호. 바꾸기: gss monitor newtoken)
+  token: ""
+
 discord:
   # 디스코드 화이트리스트 봇: 정해진 채널에 마인크래프트 닉네임을 쓰면 화이트리스트에 등록 (플러그인이 직접 봇을 돌림)
   # 1) https://discord.com/developers/applications 에서 앱 만들기 → Bot → Reset Token 으로 토큰 복사
