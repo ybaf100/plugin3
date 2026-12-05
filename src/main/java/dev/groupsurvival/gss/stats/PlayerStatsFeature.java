@@ -110,7 +110,6 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
 
     private final Timer sampleTime = new Timer(), snapshotTime = new Timer(), saveTime = new Timer(), summaryTime = new Timer();
     private int samples;
-    private int lastDay = -1;
     private int taskId = -1;
 
     public PlayerStatsFeature(JavaPlugin plugin, FileLog log, IntSupplier day, Predicate<Location> safeZone) {
@@ -289,22 +288,22 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
 
     private void sampleNow() {
         long now = System.currentTimeMillis();
-        int today = day.getAsInt();
-        boolean dayChanged = lastDay != -1 && today != lastDay;
-        lastDay = today;
         samples++;
         int period = Math.max(1, 6000 / sampleTicks); // 약 5분마다 (사람마다 다른 차례에 나눠서)
 
         List<Player> players = new ArrayList<>(Bukkit.getOnlinePlayers());
         Map<UUID, Long> dt = new HashMap<>();
-        for (Player player : players) {
+        for (int i = 0; i < players.size(); i++) {
+            Player player = players.get(i);
             PlayerStats s = online.get(player.getUniqueId());
             if (s == null) s = begin(player, now, false);
             dt.put(player.getUniqueId(), Math.min(60_000, Math.max(0, now - s.lastSample)));
             account(player, s, now);
             explore(player, s, now);
             firsts(player, s, now);
-            if (dayChanged || Math.floorMod(samples + s.id.hashCode(), period) == 0) {
+            // 일차가 바뀌어도 한꺼번에 하지 않음 (전원을 한 틱에 하면 끊김) → 사람마다 자기 차례에
+            // 순서대로 고르게 나눔 (한 번에 접속자 수 / 30 명 정도만)
+            if (Math.floorMod(samples + i, period) == 0) {
                 snapshot(player, s);
                 s.longestSessionMs = Math.max(s.longestSessionMs, now - s.sessionStart);
                 save(s);
@@ -442,6 +441,7 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
             for (Material m : e.getValue()) {
                 if (have.contains(m)) {
                     s.firsts.put(e.getKey(), now);
+                    s.firstsPlay.put(e.getKey(), playNow(s, now));
                     timeline(s, "처음 얻음: " + e.getKey() + " (플레이 " + duration(s.playMs) + " 만에)");
                     break;
                 }
@@ -512,10 +512,12 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
         long now = System.currentTimeMillis();
         if (env == World.Environment.NETHER && s.firstNether == 0) {
             s.firstNether = now;
-            timeline(s, "처음 네더 입장 (플레이 " + duration(s.playMs) + " 만에)");
+            s.firstsPlay.put("네더", playNow(s, now));
+            timeline(s, "처음 네더 입장 (플레이 " + duration(playNow(s, now)) + " 만에)");
         } else if (env == World.Environment.THE_END && s.firstEnd == 0) {
             s.firstEnd = now;
-            timeline(s, "처음 엔드 입장 (플레이 " + duration(s.playMs) + " 만에)");
+            s.firstsPlay.put("엔드", playNow(s, now));
+            timeline(s, "처음 엔드 입장 (플레이 " + duration(playNow(s, now)) + " 만에)");
         }
     }
 
@@ -747,11 +749,26 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
 
     /** 바닐라 통계를 읽어 저장 (접속 중일 때만 읽을 수 있음) */
     private void snapshot(Player p, PlayerStats s) {
+        s.lastSnapshot = System.currentTimeMillis();
         long t0 = System.nanoTime();
         try {
             snapshotNow(p, s);
         } finally {
             snapshotTime.add(System.nanoTime() - t0);
+        }
+    }
+
+    /** 바닐라 통계를 읽을 재료 목록 (처음 한 번만 만듦) */
+    private static final class Mats {
+        static final Material[] BLOCKS = filter(m -> m.isBlock());
+        static final Material[] ITEMS = filter(m -> m.isItem());
+        /** 놓을 수 있는 블록 아이템 (USE_ITEM = 놓은 수) */
+        static final Material[] PLACEABLE = filter(m -> m.isItem() && m.isBlock());
+        /** 먹는 아이템 (USE_ITEM = 먹은 수) */
+        static final Material[] EDIBLE = filter(m -> m.isItem() && !m.isBlock() && m.isEdible());
+
+        private static Material[] filter(Predicate<Material> keep) {
+            return java.util.Arrays.stream(Material.values()).filter(m -> !m.isLegacy() && keep.test(m)).toArray(Material[]::new);
         }
     }
 
@@ -770,16 +787,10 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
             if (n > 0) v.put("ore." + ore[0], n);
         }
         long mined = 0, placed = 0, crafted = 0, eaten = 0;
-        for (Material m : Material.values()) {
-            if (m.isLegacy()) continue;
-            if (m.isBlock()) mined += get(p, Statistic.MINE_BLOCK, m);
-            if (m.isItem()) {
-                long used = get(p, Statistic.USE_ITEM, m);
-                if (m.isBlock()) placed += used;
-                else if (m.isEdible()) eaten += used;
-                crafted += get(p, Statistic.CRAFT_ITEM, m);
-            }
-        }
+        for (Material m : Mats.BLOCKS) mined += get(p, Statistic.MINE_BLOCK, m);
+        for (Material m : Mats.PLACEABLE) placed += get(p, Statistic.USE_ITEM, m);
+        for (Material m : Mats.EDIBLE) eaten += get(p, Statistic.USE_ITEM, m);
+        for (Material m : Mats.ITEMS) crafted += get(p, Statistic.CRAFT_ITEM, m);
         v.put("mined", mined);
         v.put("placed", placed);
         v.put("crafted", crafted);
@@ -860,8 +871,8 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
         line(b, "지금 스폰 지점", s.currentSpawn.isEmpty() ? "-" : s.currentSpawn);
         line(b, "스폰 지점 바꾼 횟수", s.spawnSets + "번 (자세한 역사는 스폰.log)");
         line(b, "리스폰", s.respawns + "번");
-        line(b, "처음 네더", s.firstNether == 0 ? "아직" : when(s.firstNether) + after(s.firstJoin, s.firstNether));
-        line(b, "처음 엔드", s.firstEnd == 0 ? "아직" : when(s.firstEnd) + after(s.firstJoin, s.firstEnd));
+        line(b, "처음 네더", s.firstNether == 0 ? "아직" : when(s.firstNether) + played(s, "네더"));
+        line(b, "처음 엔드", s.firstEnd == 0 ? "아직" : when(s.firstEnd) + played(s, "엔드"));
         line(b, "중심에서 가장 먼 곳", Math.round(s.maxDistance) + "칸" + (s.maxDistanceAt.isEmpty() ? "" : " · " + s.maxDistanceAt));
         line(b, "월드보더 끝 도달", s.borderEdgeSize > 0 ? "있음 (보더 " + Math.round(s.borderEdgeSize) + ")" : "없음");
         if (s.maxY != Integer.MIN_VALUE) line(b, "가장 높은 곳", "y " + s.maxY + " · " + s.maxYAt);
@@ -904,7 +915,7 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
 
         b.append("\n[성장·생활]\n");
         if (s.firsts.isEmpty()) line(b, "처음 얻은 것", "-");
-        for (var e : s.firsts.entrySet()) line(b, "처음 " + e.getKey(), when(e.getValue()) + after(s.firstJoin, e.getValue()));
+        for (var e : s.firsts.entrySet()) line(b, "처음 " + e.getKey(), when(e.getValue()) + played(s, e.getKey()));
         line(b, "도전과제", s.advancements + "개");
         line(b, "최고 레벨", String.valueOf(s.maxLevel));
         line(b, "강화", s.upgrades.isEmpty() ? "없음" : s.upgrades.size() + "번");
@@ -1105,11 +1116,12 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
         out.add(row("성장", "도전과제 " + s.advancements + "개 · 최고 레벨 " + s.maxLevel + " · 강화 " + s.upgrades.size() + "번"));
         List<String> firsts = new ArrayList<>();
         for (String key : new String[]{"다이아몬드", "네더라이트 주괴", "겉날개"}) {
-            Long at = s.firsts.get(key);
-            if (at != null && s.firstJoin > 0 && at >= s.firstJoin) firsts.add(key + " " + duration(at - s.firstJoin));
+            Long play = s.firstsPlay.get(key);
+            if (play != null) firsts.add(key + " " + duration(play));
         }
-        if (s.firstNether > 0 && s.firstJoin > 0) firsts.add("네더 " + duration(s.firstNether - s.firstJoin));
-        if (!firsts.isEmpty()) out.add(row("첫 접속 후 걸린 시간", String.join(" · ", firsts)));
+        Long nether = s.firstsPlay.get("네더");
+        if (nether != null) firsts.add("네더 " + duration(nether));
+        if (!firsts.isEmpty()) out.add(row("달성까지 플레이타임", String.join(" · ", firsts)));
         out.add(row("기타", "토템 " + s.totems + "번 · 버틴 낙하 " + Math.round(s.maxFallSurvived) + "칸 · 잠 " + s.vanilla("sleeps")
                 + "번 · 점프 " + s.vanilla("jumps") + "번"));
         out.add(net.kyori.adventure.text.Component.text("좌표·다른 플레이어 정보는 표시되지 않습니다.", net.kyori.adventure.text.format.NamedTextColor.DARK_GRAY));
@@ -1131,8 +1143,9 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
     private void refreshOnline(PlayerStats s) {
         Player p = Bukkit.getPlayer(s.id);
         if (p == null || !online.containsKey(s.id)) return;
-        account(p, s, System.currentTimeMillis());
-        snapshot(p, s);
+        long now = System.currentTimeMillis();
+        account(p, s, now);
+        if (now - s.lastSnapshot >= 30_000) snapshot(p, s); // /통계 를 연달아 쳐도 30초에 한 번만 읽음
         s.longestSessionMs = Math.max(s.longestSessionMs, System.currentTimeMillis() - s.sessionStart);
     }
 
@@ -1182,9 +1195,8 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
                 new Rank("잠수왕", s -> s.afkMs, s -> duration(s.afkMs), false),
                 new Rank("수다쟁이 (채팅)", s -> s.chats, s -> s.chats + "번", false),
                 new Rank("가장 늦은 새벽", s -> s.latestNightMinute, s -> String.format("%d시 %02d분", s.latestNightMinute / 60, s.latestNightMinute % 60), false),
-                new Rank("가장 빨리 다이아몬드 (플레이 시작 후)", s -> firstAfter(s, s.firsts.getOrDefault("다이아몬드", 0L)),
-                        s -> duration((long) firstAfter(s, s.firsts.getOrDefault("다이아몬드", 0L))), true),
-                new Rank("가장 빨리 네더 (플레이 시작 후)", s -> firstAfter(s, s.firstNether), s -> duration((long) firstAfter(s, s.firstNether)), true),
+                new Rank("가장 빨리 다이아몬드 (플레이타임 기준)", s -> firstPlay(s, "다이아몬드"), s -> duration((long) firstPlay(s, "다이아몬드")), true),
+                new Rank("가장 빨리 네더 (플레이타임 기준)", s -> firstPlay(s, "네더"), s -> duration((long) firstPlay(s, "네더")), true),
                 new Rank("교전 중 접속 종료", s -> s.quitCombat, s -> s.quitCombat + "번", false));
 
         StringBuilder b = new StringBuilder();
@@ -1226,10 +1238,21 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
         return b.toString();
     }
 
-    /** 처음 접속부터 그 일까지 걸린 시간 (없으면 0) */
-    private static double firstAfter(PlayerStats s, long at) {
-        if (at == 0 || s.firstJoin == 0) return 0;
-        return Math.max(1, at - s.firstJoin);
+    /** 그 일을 처음 하기까지의 플레이타임 (없으면 0 = 순위에서 빠짐) */
+    private static double firstPlay(PlayerStats s, String key) {
+        Long play = s.firstsPlay.get(key);
+        return play == null ? 0 : Math.max(1, play);
+    }
+
+    /** 지금까지의 플레이타임 (마지막 확인 이후 흐른 시간 포함) */
+    private static long playNow(PlayerStats s, long now) {
+        return s.playMs + Math.min(60_000, Math.max(0, now - s.lastSample));
+    }
+
+    /** " (플레이 X 만에)" (기록이 없으면 빈 글자) */
+    private static String played(PlayerStats s, String key) {
+        Long play = s.firstsPlay.get(key);
+        return play == null ? "" : " (플레이 " + duration(play) + " 만에)";
     }
 
     // ───────────────────────── 형식 ─────────────────────────
@@ -1245,10 +1268,6 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
 
     private static String when(long ms) {
         return ms == 0 ? "-" : ZonedDateTime.ofInstant(Instant.ofEpochMilli(ms), KOREA).format(WHEN);
-    }
-
-    private static String after(long from, long at) {
-        return from == 0 || at < from ? "" : " (첫 접속 " + duration(at - from) + " 뒤)";
     }
 
     private static String percent(long part, long total) {

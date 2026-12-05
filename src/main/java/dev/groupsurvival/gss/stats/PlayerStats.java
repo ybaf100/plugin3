@@ -69,6 +69,8 @@ final class PlayerStats {
     // ── 성장
     /** 처음 얻은 아이템 이름 → 시각 */
     final Map<String, Long> firsts = new LinkedHashMap<>();
+    /** 처음 얻은 아이템 이름·"네더"·"엔드" → 그때까지의 플레이타임 (밀리초) */
+    final Map<String, Long> firstsPlay = new LinkedHashMap<>();
     int advancements;
     int maxLevel;
     final List<String> upgrades = new ArrayList<>();
@@ -86,6 +88,8 @@ final class PlayerStats {
     // ── 저장하지 않는 값 (접속 중에만)
     transient long sessionStart;
     transient long lastSample;
+    /** 마지막으로 바닐라 통계를 읽은 시각 */
+    transient long lastSnapshot;
     transient String lastPos = "";
     transient int idleSamples;
     transient boolean combatQuit, kicked;
@@ -152,6 +156,8 @@ final class PlayerStats {
 
         ConfigurationSection f = y.getConfigurationSection("growth.firsts");
         if (f != null) for (String k : f.getKeys(false)) s.firsts.put(k, f.getLong(k));
+        ConfigurationSection fp = y.getConfigurationSection("growth.firsts-play");
+        if (fp != null) for (String k : fp.getKeys(false)) s.firstsPlay.put(k, fp.getLong(k));
         s.advancements = y.getInt("growth.advancements");
         s.maxLevel = y.getInt("growth.max-level");
         s.upgrades.addAll(y.getStringList("growth.upgrades"));
@@ -227,6 +233,7 @@ final class PlayerStats {
         y.set("combat.max-fall", maxFallSurvived);
 
         for (var e : firsts.entrySet()) y.set("growth.firsts." + e.getKey(), e.getValue());
+        for (var e : firstsPlay.entrySet()) y.set("growth.firsts-play." + e.getKey(), e.getValue());
         y.set("growth.advancements", advancements);
         y.set("growth.max-level", maxLevel);
         y.set("growth.upgrades", upgrades);
