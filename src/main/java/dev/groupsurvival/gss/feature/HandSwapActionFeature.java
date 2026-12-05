@@ -83,6 +83,14 @@ public final class HandSwapActionFeature implements Listener {
                 return;
             }
             event.setCancelled(true);
+            // 나침반은 64개씩 겹쳐짐: 한 개만 확인 처리하고 나머지는 인벤토리로 (한 묶음이 통째로 쓰이지 않게)
+            ItemStack rest = null;
+            if (tool.getAmount() > 1) {
+                rest = tool.clone();
+                rest.setAmount(tool.getAmount() - 1);
+                tool = tool.clone();
+                tool.setAmount(1);
+            }
             ItemMeta meta = tool.getItemMeta();
             List<Component> lore = new ArrayList<>();
             // 로어는 기본이 기울임체라서 꺼 줌 (색은 설정 문구의 색 그대로, 색이 없으면 회색)
@@ -90,7 +98,12 @@ public final class HandSwapActionFeature implements Listener {
             lore.add(LEGACY.deserialize(checkedLore).colorIfAbsent(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
             meta.lore(lore);
             tool.setItemMeta(meta);
-            inventory.setItemInMainHand(tool);
+            inventory.setItemInMainHand(tool); // 손에는 확인한 1개 (먼저 넣어야 나머지가 손 칸으로 들어가지 않음)
+            if (rest != null) {
+                for (ItemStack overflow : inventory.addItem(rest).values()) {
+                    player.getWorld().dropItemNaturally(loc, overflow);
+                }
+            }
             player.sendMessage(LEGACY.deserialize(coordinateMessage
                     .replace("%x%", number(loc.getX()))
                     .replace("%y%", number(loc.getY()))

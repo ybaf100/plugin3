@@ -2,6 +2,7 @@ package dev.groupsurvival.gss.feature;
 
 import dev.groupsurvival.gss.util.ActionBars;
 import io.papermc.paper.event.player.AsyncChatEvent;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -24,6 +25,7 @@ import org.bukkit.event.player.PlayerCommandPreprocessEvent;
 import org.bukkit.event.player.PlayerCommandSendEvent;
 import org.bukkit.event.player.PlayerEditBookEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.server.TabCompleteEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -131,6 +133,21 @@ public final class CommunicationFeature implements Listener {
     public void onCommandTree(PlayerCommandSendEvent event) {
         if (event.getPlayer().hasPermission(BYPASS_COMMANDS)) return;
         event.getCommands().removeIf(command -> !allowedCommands.contains(baseLabel(command)));
+    }
+
+    /** 다른 플러그인 명령어 등 어떤 자동완성에도 접속 중인 플레이어의 진짜 닉네임이 나오지 않게 (익명 유지) */
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onTabComplete(TabCompleteEvent event) {
+        if (!(event.getSender() instanceof Player player) || player.hasPermission(BYPASS_COMMANDS)) return;
+        List<String> completions = event.getCompletions();
+        if (completions.isEmpty()) return;
+        Set<String> names = new HashSet<>();
+        for (Player online : plugin.getServer().getOnlinePlayers()) names.add(online.getName().toLowerCase(Locale.ROOT));
+        List<String> kept = new ArrayList<>();
+        for (String completion : completions) {
+            if (!names.contains(completion.toLowerCase(Locale.ROOT))) kept.add(completion);
+        }
+        if (kept.size() != completions.size()) event.setCompletions(kept);
     }
 
     // ── 책 ──

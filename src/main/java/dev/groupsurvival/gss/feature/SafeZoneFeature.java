@@ -23,6 +23,7 @@ import org.bukkit.event.block.BlockPistonRetractEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.block.BlockFace;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
@@ -39,7 +40,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * 오버월드 0,0 무적지역 + 부술 수 없는 고정 엔더상자.
- * 무적지역 안의 플레이어는 피해를 입지 않음 (공허, /kill 제외). 블록 부수기/설치와 몹 스폰은 허용.
+ * 무적지역 안의 플레이어는 피해를 입지 않음 (공허, /kill 제외). 안에서 밖의 플레이어를 공격할 수도 없음. 블록 부수기/설치와 몹 스폰은 허용.
  * 무적지역 안에는 피스톤(끈끈이 포함)을 설치할 수 없고, 밖의 피스톤도 무적지역 안으로 블록을 밀거나 당기지 못함.
  * 무적지역 안의 플레이어는 밀려나지 않음 (넉백, 돌풍구, 폭발, 낚싯대 당기기 등). 스스로 움직이는 것은 그대로.
  * 무적지역 안에 있는 동안 액션바에 "✓ 안전지역 : PVP 제한" 표시 (강화 준비가 끝났으면 옆에 같이 표시), 나갈 때 "✖ 안전지역 : PVP 가능".
@@ -247,6 +248,20 @@ public final class SafeZoneFeature implements Listener {
         EntityDamageEvent.DamageCause cause = event.getCause();
         if (cause == EntityDamageEvent.DamageCause.VOID || cause == EntityDamageEvent.DamageCause.KILL) return;
         if (isInZone(player.getLocation())) event.setCancelled(true);
+    }
+
+    /**
+     * 무적지역 안에서는 다른 플레이어를 공격할 수 없음 (근접·화살·삼지창·TNT 등 그 플레이어가 일으킨 피해 전부).
+     * 안에서는 맞지 않으므로, 막지 않으면 경계에 서서 밖의 사람을 일방적으로 공격할 수 있음.
+     */
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onAttackFromZone(EntityDamageByEntityEvent event) {
+        if (!(event.getEntity() instanceof Player victim)) return;
+        if (!(event.getDamageSource().getCausingEntity() instanceof Player attacker) || attacker.equals(victim)) return;
+        if (!isInZone(attacker.getLocation())) return;
+        event.setCancelled(true);
+        ActionBars.send(attacker, LegacyComponentSerializer.legacyAmpersand().deserialize(
+                plugin.getConfig().getString("safe-zone.attack-message", "&c안전지역 안에서는 다른 플레이어를 공격할 수 없습니다")));
     }
 
     @EventHandler

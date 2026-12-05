@@ -222,7 +222,19 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             getLogger().warning("Apollo-Bukkit 플러그인이 없습니다. Lunar Client 모드 제한과 Lunar 감지가 비활성화됩니다.");
         }
 
+        noPlayerNameCompletion();
         getLogger().info("Group Survival System 활성화 완료");
+    }
+
+    /**
+     * 탭 자동완성이 없는 명령어는 Bukkit 이 "보이는 플레이어의 진짜 닉네임"을 제안함 (/nv 다음에 근처 사람 닉네임이 뜸).
+     * 이 플러그인의 플레이어 명령어는 인자로 플레이어 이름을 받지 않으므로 아무것도 제안하지 않게 함.
+     */
+    private void noPlayerNameCompletion() {
+        for (String name : java.util.List.of("인증", "nv", "성급함", "강화", "체력강화", "성급함강화", "포화강화", "통계")) {
+            org.bukkit.command.PluginCommand command = getCommand(name);
+            if (command != null) command.setTabCompleter((sender, cmd, label, args) -> java.util.List.of());
+        }
     }
 
     @Override

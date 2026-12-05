@@ -150,6 +150,18 @@ public final class ScheduleFeature implements Listener {
         if (start == null) return;
         int day = Math.min(currentDay(), lastDay());
         int applied = data.getInt("schedule.applied-day", 0);
+        if (applied > day) {
+            // 테스트 때 기록이 남았거나 일정을 뒤로 미룸: 그대로 두면 그 일차까지의 변화(겉날개 해금 등)가 건너뛰어짐
+            plugin.getLogger().warning("[일차] schedule.yml 에 " + applied + "일차까지 적용됐다고 기록돼 있지만 지금은 "
+                    + day + "일차입니다. 지금 일차 기준으로 다시 맞춥니다.");
+            applied = day;
+            data.set("schedule.applied-day", day);
+            try {
+                data.save(dataFile);
+            } catch (IOException e) {
+                plugin.getLogger().warning("schedule.yml 저장 실패: " + e.getMessage());
+            }
+        }
         if (day <= applied) return;
         for (int n = applied + 1; n <= day; n++) apply(n, n == day);
         data.set("schedule.applied-day", day);

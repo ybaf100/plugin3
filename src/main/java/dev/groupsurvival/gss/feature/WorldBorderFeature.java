@@ -140,6 +140,12 @@ public final class WorldBorderFeature {
         // 보더가 움직일 때 화면 가장자리가 빨갛게 되는 경고 끄기 (가까이 다가갔을 때 경고 거리는 그대로)
         if (border.getWarningTimeTicks() != 0) border.setWarningTimeTicks(0);
         int applied = appliedStage();
+        if (applied > 0 && border.getSize() >= 59_000_000) {
+            // 월드 폴더를 지우고 새로 만들었는데 data.yml 은 예전 것: 보더가 기본값(거의 무한)이라 그대로 두면 벽이 없음
+            plugin.getLogger().warning("[월드보더] 월드보더가 한 번도 설정되지 않은 새 월드입니다 (data.yml 에는 " + applied
+                    + "단계로 기록돼 있음). 지금 단계를 처음부터 다시 적용합니다.");
+            applied = 0;
+        }
 
         if (applied == 0) {
             // 처음 설정: 바로 그 크기로
