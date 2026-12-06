@@ -42,6 +42,9 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.block.BlockCookEvent;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityResurrectEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
@@ -66,6 +69,8 @@ import org.bukkit.util.BoundingBox;
  *   logs/플레이어/<닉네임>/스폰.log                       스폰 지점 역사 (첫 스폰, 침대·정박기, 리스폰)
  *   logs/플레이어/<닉네임>/사망.log                       죽은 기록
  *   logs/플레이어/결산.txt                                 순위 (gss stats 결산)
+ *   logs/히든/병굽기.log                                   히든 통계: 모닥불 병 굽기 (통계.txt·결산에는 안 나옴)
+ *   logs/히든/히든결산.txt                                 히든 통계 순위 (gss stats 히든)
  */
 public final class PlayerStatsFeature implements Listener, org.bukkit.command.CommandExecutor {
 
@@ -88,6 +93,8 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
     private final Map<UUID, PlayerStats> online = new ConcurrentHashMap<>();
     /** 같은 몸을 여러 번 열어도 한 번만 셈 (몸 주인 → 연 사람들) */
     private final Map<UUID, Set<UUID>> lootedBodies = new HashMap<>();
+    /** 모닥불 위치 → 그 위에 올라간 유리병을 올린 사람 (올린 순서, 히든 통계용) */
+    private final Map<Block, java.util.ArrayDeque<UUID>> campfireBottles = new HashMap<>();
     /** 메인 스레드에서 걸린 시간 (부하 확인용, gss stats 에 표시) */
     static final class Timer {
         long count, total, max;
@@ -681,6 +688,75 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
         if (f != null) f.lootedBodies.remove(owner);
     }
 
+    // ───────────────────────── 히든 통계: 모닥불 병 굽기 ─────────────────────────
+
+    private static boolean isCampfire(Material m) {
+        return m == Material.CAMPFIRE || m == Material.SOUL_CAMPFIRE;
+    }
+
+    private static int bottlesOn(Block block) {
+        if (!(block.getState(false) instanceof org.bukkit.block.Campfire campfire)) return 0;
+        int n = 0;
+        for (int i = 0; i < campfire.getSize(); i++) {
+            ItemStack item = campfire.getItem(i);
+            if (item != null && item.getType() == Material.GLASS_BOTTLE) n++;
+        }
+        return n;
+    }
+
+    /** 모닥불에 유리병을 올림 → 다음 틱에 실제로 올라갔는지 보고 올린 사람을 기억 */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onCampfireBottle(PlayerInteractEvent event) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK || event.getClickedBlock() == null) return;
+        if (event.getItem() == null || event.getItem().getType() != Material.GLASS_BOTTLE) return;
+        Block block = event.getClickedBlock();
+        if (!isCampfire(block.getType())) return;
+        int before = bottlesOn(block);
+        UUID id = event.getPlayer().getUniqueId();
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!isCampfire(block.getType())) return;
+            int after = bottlesOn(block);
+            if (after <= before) return;
+            java.util.ArrayDeque<UUID> queue = campfireBottles.computeIfAbsent(block, k -> new java.util.ArrayDeque<>());
+            while (queue.size() > before) queue.pollLast(); // 불이 꺼지거나 부서져 사라진 병은 지움
+            for (int i = before; i < after; i++) queue.addLast(id);
+        });
+    }
+
+    /** 유리병이 다 구워져 튀어나옴 → 올린 사람의 히든 통계 +1, 로그 한 줄 */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onCampfireCook(BlockCookEvent event) {
+        if (event.getSource().getType() != Material.GLASS_BOTTLE || !isCampfire(event.getBlock().getType())) return;
+        java.util.ArrayDeque<UUID> queue = campfireBottles.get(event.getBlock());
+        UUID id = queue == null ? null : queue.pollFirst();
+        if (queue != null && queue.isEmpty()) campfireBottles.remove(event.getBlock());
+        if (id == null) return;
+        PlayerStats s = load(id);
+        s.hiddenBottlesBaked++;
+        log.write("히든/병굽기.log", FileLog.line(dayTag() + (s.name.isEmpty() ? id.toString() : s.name)
+                + " 모닥불에 병을 구움 (누적 " + s.hiddenBottlesBaked + "번) " + place(event.getBlock().getLocation())));
+        if (!online.containsKey(id)) save(s);
+    }
+
+    /** gss stats 히든: 히든 통계 순위 */
+    private String hiddenRanking() {
+        List<PlayerStats> list = new ArrayList<>();
+        long total = 0;
+        for (PlayerStats s : all()) {
+            total += s.hiddenBottlesBaked;
+            if (s.hiddenBottlesBaked > 0) list.add(s);
+        }
+        list.sort(Comparator.comparingInt((PlayerStats s) -> s.hiddenBottlesBaked).reversed());
+        StringBuilder b = new StringBuilder();
+        b.append("■ 히든 통계 (").append(ZonedDateTime.now(KOREA).format(WHEN)).append(" 기준)\n");
+        b.append("\n[모닥불에 병 구운 횟수] 전체 ").append(total).append("번\n");
+        if (list.isEmpty()) b.append("  (없음)\n");
+        for (int i = 0; i < list.size(); i++) {
+            b.append("  ").append(i + 1).append(". ").append(list.get(i).name).append(" — ").append(list.get(i).hiddenBottlesBaked).append("번\n");
+        }
+        return b.toString();
+    }
+
     // ───────────────────────── 바닐라 통계 스냅숏 ─────────────────────────
 
     private static final String[][] ORES = {
@@ -974,6 +1050,13 @@ public final class PlayerStatsFeature implements Listener, org.bukkit.command.Co
         }
         if (args[1].equalsIgnoreCase("bench")) {
             bench(args.length >= 3 ? args[2] : "20", out);
+            return;
+        }
+        if (args[1].equals("히든") || args[1].equalsIgnoreCase("hidden")) {
+            String text = hiddenRanking();
+            writeFile(logRoot.resolve("히든/히든결산.txt"), text);
+            for (String l : text.split("\n")) out.accept(l);
+            out.accept("[GSS] logs/히든/히든결산.txt 에 저장했습니다. (하나하나의 기록: logs/히든/병굽기.log)");
             return;
         }
         if (args[1].equals("결산") || args[1].equalsIgnoreCase("ranking")) {

@@ -82,6 +82,10 @@ final class PlayerStats {
     final Map<UUID, String> nearNames = new LinkedHashMap<>();
     int chats;
 
+    // ── 히든 통계 (통계.txt·결산에 나오지 않음, gss stats 히든 으로만 봄)
+    /** 모닥불에 유리병을 구운 횟수 (다 구워져 튀어나와야 1회) */
+    int hiddenBottlesBaked;
+
     /** 바닐라 통계 스냅숏 (나갈 때·주기적으로 갱신, 오프라인일 때 결산에 사용) */
     final Map<String, Long> vanilla = new TreeMap<>();
 
@@ -174,6 +178,7 @@ final class PlayerStats {
             }
         }
         s.chats = y.getInt("social.chats");
+        s.hiddenBottlesBaked = y.getInt("hidden.bottles-baked");
 
         ConfigurationSection v = y.getConfigurationSection("vanilla");
         if (v != null) for (String k : v.getKeys(false)) s.vanilla.put(k, v.getLong(k));
@@ -243,6 +248,7 @@ final class PlayerStats {
             y.set("social.near." + e.getKey() + ".name", nearNames.getOrDefault(e.getKey(), "?"));
         }
         y.set("social.chats", chats);
+        y.set("hidden.bottles-baked", hiddenBottlesBaked);
 
         for (var e : vanilla.entrySet()) y.set("vanilla." + e.getKey(), e.getValue());
         return y.saveToString();
