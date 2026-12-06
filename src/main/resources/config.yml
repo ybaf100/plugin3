@@ -558,6 +558,12 @@ offline-body:
   # 우클릭 = 약탈, 죽이면 아이템·경험치·머리 드롭. 다시 접속하면 남은 아이템을 돌려받음 (몸이 죽었으면 사망)
   enabled: true
   combat-seconds: 30
+  # 교전 중에는 액션바에 남은 시간 표시 (0.5초마다 갱신). %seconds% = 남은 초. 빈 문자열이면 그 줄은 안 띄움
+  action-bar:
+    enabled: true
+    text: "&c⚔ 교전 중 &f%seconds%초 &7| 지금 나가면 그 자리에 몸이 남습니다"
+    safe-zone-text: "&e⚔ 교전 중 &f%seconds%초 &7| 안전지역 안에서는 나가도 몸이 남지 않습니다"
+    end-text: "&a✔ 교전 종료 &7| 이제 나가도 몸이 남지 않습니다"
 
 anonymity:
   # 다른 플레이어에게 보이는 이름 (이름표는 항상 숨김)

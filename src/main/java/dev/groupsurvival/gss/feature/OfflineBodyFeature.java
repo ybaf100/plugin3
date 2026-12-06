@@ -2,6 +2,7 @@ package dev.groupsurvival.gss.feature;
 
 import com.destroystokyo.paper.profile.PlayerProfile;
 import com.destroystokyo.paper.profile.ProfileProperty;
+import dev.groupsurvival.gss.util.ActionBars;
 import dev.groupsurvival.gss.util.FileLog;
 import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
@@ -91,6 +92,9 @@ public final class OfflineBodyFeature implements Listener {
     private static final long FIRE_MILLIS = 10_000L;            // 플레이어 때문에 붙은 불로 보는 시간
 
     /** 오프라인 중 몸이 죽어서 다시 접속할 때 사망 처리하는 플레이어 (공지·드롭 없이) */
+    static final String DEFAULT_COMBAT_TEXT = "&c⚔ 교전 중 &f%seconds%초 &7| 지금 나가면 그 자리에 몸이 남습니다";
+    static final String DEFAULT_COMBAT_SAFE_TEXT = "&e⚔ 교전 중 &f%seconds%초 &7| 안전지역 안에서는 나가도 몸이 남지 않습니다";
+    static final String DEFAULT_COMBAT_END_TEXT = "&a✔ 교전 종료 &7| 이제 나가도 몸이 남지 않습니다";
     private static final Set<UUID> silentDeaths = ConcurrentHashMap.newKeySet();
 
     public static boolean isSilentDeath(UUID id) {
@@ -136,6 +140,12 @@ public final class OfflineBodyFeature implements Listener {
     private final boolean debug = Boolean.getBoolean("gss.debug");
     /** 마지막 교전 시각 */
     private final Map<UUID, Long> lastCombat = new ConcurrentHashMap<>();
+    /** 교전 액션바를 띄워 둔 플레이어 (끝나면 "교전 종료" 한 번) */
+    private final Set<UUID> combatBarShown = ConcurrentHashMap.newKeySet();
+    private final boolean combatBar;
+    private final String combatBarText;
+    private final String combatBarSafeText;
+    private final String combatBarEndText;
     /** 주인 → 몸 */
     private final Map<UUID, Body> bodies = new HashMap<>();
     /** 플레이어가 놓은 용암·불 위치 → 시각 */
@@ -155,7 +165,17 @@ public final class OfflineBodyFeature implements Listener {
         this.deathMessage = LegacyComponentSerializer.legacyAmpersand()
                 .deserialize(config.getString("death-message", "&c&l사람이 죽었다."));
         this.dataFile = new File(plugin.getDataFolder(), "bodies.yml");
+        this.combatBar = config.getBoolean("offline-body.action-bar.enabled", true);
+        this.combatBarText = config.getString("offline-body.action-bar.text", DEFAULT_COMBAT_TEXT);
+        this.combatBarSafeText = config.getString("offline-body.action-bar.safe-zone-text", DEFAULT_COMBAT_SAFE_TEXT);
+        this.combatBarEndText = config.getString("offline-body.action-bar.end-text", DEFAULT_COMBAT_END_TEXT);
         load();
+        // 교전 중 액션바 (남은 초)
+        if (combatBar) {
+            plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+                for (Player player : plugin.getServer().getOnlinePlayers()) showCombat(player);
+            }, 10L, 10L);
+        }
         // 오래된 용암·불 기록 정리
         plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             long now = System.currentTimeMillis();
@@ -186,6 +206,31 @@ public final class OfflineBodyFeature implements Listener {
         long now = System.currentTimeMillis();
         lastCombat.put(victim.getUniqueId(), now);
         lastCombat.put(attacker.getUniqueId(), now);
+        showCombat(victim);
+        showCombat(attacker);
+    }
+
+    /** 교전 중이면 남은 초를 액션바로, 막 끝났으면 "교전 종료" 한 번 */
+    private void showCombat(Player player) {
+        if (!combatBar) return;
+        UUID id = player.getUniqueId();
+        Long since = lastCombat.get(id);
+        long left = since == null ? 0 : combatMillis - (System.currentTimeMillis() - since);
+        GameMode mode = player.getGameMode();
+        if (left <= 0 || mode == GameMode.CREATIVE || mode == GameMode.SPECTATOR) {
+            if (combatBarShown.remove(id)) {
+                if (combatBarEndText == null || combatBarEndText.isEmpty()) player.sendActionBar(Component.empty());
+                else ActionBars.sendStatus(player, LegacyComponentSerializer.legacyAmpersand().deserialize(combatBarEndText), 2000L);
+            }
+            return;
+        }
+        if (ActionBars.isNoticeShowing(player)) return; // 다른 안내 메시지가 떠 있으면 끝난 뒤에
+        String text = safeZone.test(player.getLocation()) ? combatBarSafeText : combatBarText;
+        if (text == null || text.isEmpty()) return;
+        long seconds = (left + 999) / 1000;
+        ActionBars.sendStatus(player, LegacyComponentSerializer.legacyAmpersand()
+                .deserialize(text.replace("%seconds%", String.valueOf(seconds))), 1500L);
+        combatBarShown.add(id);
     }
 
     // ───────────────────────── 로그아웃 → 몸 ─────────────────────────
@@ -193,6 +238,7 @@ public final class OfflineBodyFeature implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
+        combatBarShown.remove(player.getUniqueId());
         Long combat = lastCombat.remove(player.getUniqueId());
         if (combat == null || System.currentTimeMillis() - combat > combatMillis) return;
         if (Bukkit.isStopping() || player.isDead()) return;

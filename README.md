@@ -423,6 +423,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 
 ### 교전 중 로그아웃 → 잠든 몸 (Rust 방식)
 - **교전 중**에 나가면 그 자리에 잠든 몸이 남습니다. 교전 중은 다른 플레이어에게 피해를 주거나 받은 뒤 **30초 안**을 말합니다(`offline-body.combat-seconds`). 그 밖의 로그아웃은 그냥 나가집니다.
+- 교전 중에는 **액션바에 남은 시간**이 나옵니다 (`⚔ 교전 중 12초 | 지금 나가면 그 자리에 몸이 남습니다`, 안전지역 안이면 노란색으로 "나가도 몸이 남지 않습니다"). 끝나면 `✔ 교전 종료`가 잠깐 뜹니다. 문구는 `offline-body.action-bar`에서 바꾸고 `enabled: false`로 끕니다. 다른 안내 메시지가 뜨면 그게 끝난 뒤에 다시 나옵니다.
 - 몸은 본인 스킨으로 누워 있고, 이름은 보이지 않습니다(익명). **중력의 영향을 받지 않고** 움직이지 않습니다. 공중에서 나가면 그 자리에 떠 있습니다.
 - 인벤토리(갑옷·왼손 포함)와 경험치는 몸이 가지고 있습니다. 체력과 방어력은 나갈 때 그대로입니다.
 - 몸은 **플레이어가 일으킨 피해만** 받습니다.
@@ -684,6 +685,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `stats.afk-minutes` | `2` | 이 시간 동안 안 움직이면 잠수로 셈 |
 | `offline-body.enabled` | `true` | 교전 중 로그아웃 시 잠든 몸 |
 | `offline-body.combat-seconds` | `30` | 플레이어끼리 피해를 주고받은 뒤 이 시간 안에 나가면 교전 중 |
+| `offline-body.action-bar.enabled` | `true` | 교전 중 액션바에 남은 시간 표시 (`text`, `safe-zone-text`, `end-text`로 문구 변경, `%seconds%` = 남은 초) |
 | `group-log.enabled` | `true` | 3명 이상 모임 기록 |
 | `group-log.radius` | `24` | 함께 있는 것으로 보는 거리 (블록) |
 | `group-log.min-players` | `3` | 기록할 최소 인원 |
