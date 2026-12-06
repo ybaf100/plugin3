@@ -90,6 +90,11 @@ hidden:
     enabled: true
     cook-seconds: 10
 
+sleep:
+  # 접속 중인 플레이어의 이 비율(%)이 자면 밤이 넘어감 (바닐라 게임 규칙 players_sleeping_percentage 를 모든 월드에 적용)
+  # "N/M명이 자는 중" 안내는 접속 인원이 드러나서 표시하지 않음
+  players-percentage: 70
+
 night-vision:
   # /nv 로 영구 야간투시 켜기/끄기
   enabled: true

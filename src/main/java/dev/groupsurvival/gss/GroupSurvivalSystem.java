@@ -167,6 +167,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs, joinNotice, discord, restart));
 
         register(new DragonFeature(this));
+        register(new dev.groupsurvival.gss.feature.SleepFeature(this));
         if (getConfig().getBoolean("hidden.bottle-campfire.enabled", true)) {
             bottleCampfire = new dev.groupsurvival.gss.feature.BottleCampfireFeature(this);
             bottleCampfire.start();
