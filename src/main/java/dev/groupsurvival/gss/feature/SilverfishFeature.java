@@ -55,7 +55,7 @@ public final class SilverfishFeature implements Listener {
 
     /** 청크 정리 버전. 규칙이 바뀌면 숫자를 올려 다시 검사하게 함 */
     private static final int CLEAN_VERSION = 1;
-    private static final Map<Material, Material> INFESTED = new EnumMap<>(Material.class);
+    static final Map<Material, Material> INFESTED = new EnumMap<>(Material.class);
 
     static {
         INFESTED.put(Material.INFESTED_STONE, Material.STONE);
@@ -70,7 +70,22 @@ public final class SilverfishFeature implements Listener {
     private final JavaPlugin plugin;
     private final NamespacedKey cleanedKey;
     private final EntityType trialReplacement;
-    private final List<BlockData> infestedStates = new ArrayList<>();
+    final List<BlockData> infestedStates = new ArrayList<>();
+    /** 청크를 처음 불러올 때 자동으로 정리한 수 (검사 명령에서 보여 줌) */
+    long cleanedBlocks, cleanedSpawners;
+    private static SilverfishFeature current;
+
+    public static SilverfishFeature current() {
+        return current;
+    }
+
+    private SilverfishCheck checker;
+
+    /** 더블체크 (gss silverfish) */
+    public SilverfishCheck checker() {
+        if (checker == null) checker = new SilverfishCheck(plugin, this);
+        return checker;
+    }
     private final boolean debug = Boolean.getBoolean("gss.debug");
 
     public SilverfishFeature(JavaPlugin plugin) {
@@ -98,6 +113,7 @@ public final class SilverfishFeature implements Listener {
     }
 
     public void start() {
+        current = this;
         for (World world : plugin.getServer().getWorlds()) {
             for (Entity entity : world.getEntitiesByClass(org.bukkit.entity.Silverfish.class)) entity.remove();
             for (Chunk chunk : world.getLoadedChunks()) clean(chunk);
@@ -120,7 +136,7 @@ public final class SilverfishFeature implements Listener {
         }
     }
 
-    private static boolean isInfested(PotionMeta meta) {
+    static boolean isInfested(PotionMeta meta) {
         if (meta == null) return false;
         if (meta.getBasePotionType() == PotionType.INFESTED) return true;
         return meta.getCustomEffects().stream().anyMatch(effect -> effect.getType() == PotionEffectType.INFESTED);
@@ -173,7 +189,15 @@ public final class SilverfishFeature implements Listener {
         if (event.getRightClicked() instanceof org.bukkit.inventory.Merchant merchant) fixMerchant(merchant);
     }
 
-    private static void fixMerchant(org.bukkit.inventory.Merchant merchant) {
+    /** 벌레먹음 결과가 있는 거래가 있는지 */
+    static boolean hasInfestedTrade(org.bukkit.inventory.Merchant merchant) {
+        for (org.bukkit.inventory.MerchantRecipe r : merchant.getRecipes()) {
+            if (r.getResult().getItemMeta() instanceof PotionMeta meta && isInfested(meta)) return true;
+        }
+        return false;
+    }
+
+    static void fixMerchant(org.bukkit.inventory.Merchant merchant) {
         List<org.bukkit.inventory.MerchantRecipe> recipes = merchant.getRecipes();
         for (int i = 0; i < recipes.size(); i++) {
             org.bukkit.inventory.MerchantRecipe fixed = sanitized(recipes.get(i));
@@ -356,7 +380,7 @@ public final class SilverfishFeature implements Listener {
         clean(event.getChunk());
     }
 
-    private void clean(Chunk chunk) {
+    void clean(Chunk chunk) {
         Integer version = chunk.getPersistentDataContainer().get(cleanedKey, PersistentDataType.INTEGER);
         if (version != null && version >= CLEAN_VERSION) return;
 
@@ -365,11 +389,13 @@ public final class SilverfishFeature implements Listener {
             if (state instanceof CreatureSpawner spawner && hasSilverfish(spawner)) {
                 fixSpawner(spawner);
                 spawners++;
+                cleanedSpawners++;
                 if (debug) plugin.getLogger().info("[DBG] spawner at " + state.getX() + " " + state.getY() + " " + state.getZ());
             } else if (state instanceof TrialSpawner trial && (hasSilverfish(trial.getNormalConfiguration())
                     || hasSilverfish(trial.getOminousConfiguration()))) {
                 fixTrialSpawner(trial);
                 spawners++;
+                cleanedSpawners++;
                 if (debug) plugin.getLogger().info("[DBG] trial spawner at " + state.getX() + " " + state.getY() + " " + state.getZ());
             }
         }
@@ -398,6 +424,7 @@ public final class SilverfishFeature implements Listener {
                     if (INFESTED.containsKey(snapshot.getBlockType(x, y, z))) {
                         replace(chunk.getBlock(x, y, z));
                         replaced++;
+                        cleanedBlocks++;
                     }
                 }
             }
@@ -413,7 +440,7 @@ public final class SilverfishFeature implements Listener {
     }
 
     /** 벌레 먹은 블록을 일반 블록으로 (심층암은 방향 유지) */
-    private void replace(Block block) {
+    void replace(Block block) {
         Material normal = INFESTED.get(block.getType());
         if (normal == null) return;
         BlockData old = block.getBlockData();
@@ -422,7 +449,7 @@ public final class SilverfishFeature implements Listener {
         block.setBlockData(data, false);
     }
 
-    private static boolean hasSilverfish(BaseSpawner spawner) {
+    static boolean hasSilverfish(BaseSpawner spawner) {
         if (spawner.getSpawnedType() == EntityType.SILVERFISH) return true;
         for (SpawnerEntry entry : spawner.getPotentialSpawns()) {
             if (entry.getSnapshot().getEntityType() == EntityType.SILVERFISH) return true;
@@ -431,14 +458,14 @@ public final class SilverfishFeature implements Listener {
     }
 
     /** 좀벌레 스포너 → 빈 스포너 (아무것도 소환하지 않고 안에 모형도 없음) */
-    private void fixSpawner(CreatureSpawner spawner) {
+    void fixSpawner(CreatureSpawner spawner) {
         spawner.setPotentialSpawns(List.of());
         spawner.setSpawnedType(null);
         spawner.update(true, false);
     }
 
     /** 좀벌레 시련 스포너 → 다른 몹 (기본 동굴 거미) */
-    private void fixTrialSpawner(TrialSpawner trial) {
+    void fixTrialSpawner(TrialSpawner trial) {
         for (BaseSpawner config : List.of(trial.getNormalConfiguration(), trial.getOminousConfiguration())) {
             if (!hasSilverfish(config)) continue;
             List<SpawnerEntry> kept = new ArrayList<>();

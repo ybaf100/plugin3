@@ -318,6 +318,17 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             getLogger().info("디스코드 오픈 안내를 1시간 전 → 3시간 전으로 바꿨습니다 (discord.start-message-minutes-before)");
             migrated = true;
         }
+        // Lunar 모드 제한: 예전 기본 목록 그대로면 높이 제한(HeightLimit) 표시도 끔 (목록을 직접 고쳤으면 건드리지 않음)
+        java.util.List<String> lunarOld = java.util.List.of("Minimap.ENABLED", "Coordinates.ENABLED", "Waypoints.ENABLED",
+                "LocatorBar.ENABLED", "TeamView.ENABLED", "Markers.ENABLED", "MumbleLink.ENABLED", "Waila.SHOW_BLOCK_COORDS",
+                "DirectionHud.SHOW_TEAMMATES", "DirectionHud.SHOW_WAYPOINTS", "DirectionHud.SHOW_EXTERNAL_MARKERS");
+        if (config.isSet("lunar.disabled-options") && config.getStringList("lunar.disabled-options").equals(lunarOld)) {
+            java.util.List<String> list = new java.util.ArrayList<>(lunarOld);
+            list.add("HeightLimit.ENABLED");
+            config.set("lunar.disabled-options", list);
+            getLogger().info("Lunar 높이 제한(HeightLimit) 표시도 끄도록 lunar.disabled-options 에 추가했습니다");
+            migrated = true;
+        }
         // 처음부터 있던 재료표만 "사용자가 정한 표"로 봄 (없던 표는 통째로 새로 넣음)
         java.util.Set<String> existing = new java.util.HashSet<>();
         for (String key : defaults.getKeys(true)) {

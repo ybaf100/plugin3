@@ -594,3 +594,4 @@ lunar:
     - DirectionHud.SHOW_TEAMMATES
     - DirectionHud.SHOW_WAYPOINTS
     - DirectionHud.SHOW_EXTERNAL_MARKERS
+    - HeightLimit.ENABLED        # 높이 제한(건축 한계) 표시 HUD
