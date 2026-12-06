@@ -262,7 +262,6 @@ private fun Dashboard(
             }
             item { MemoryCard(status, prefs) }
             if (history.size >= 2) item { HistoryCard(history) }
-            item { WorldCard(status) }
         }
         item { FeedbackCard(feedback, feedbackRead, onReadAll) }
         item { MonitoringCard(prefs) }
@@ -459,14 +458,6 @@ private fun Spark(label: String, values: List<Double>, min: Double, max: Double,
             }
             drawPath(path, color, style = Stroke(width = 2.dp.toPx(), join = StrokeJoin.Round))
         }
-    }
-}
-
-@Composable
-private fun WorldCard(s: ServerStatus) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Metric("불러온 청크", "%,d".format(s.chunks), "모든 월드 합계", Modifier.weight(1f))
-        Metric("엔티티", "%,d".format(s.entities), "몹·아이템 등 (플레이어 제외)", Modifier.weight(1f))
     }
 }
 

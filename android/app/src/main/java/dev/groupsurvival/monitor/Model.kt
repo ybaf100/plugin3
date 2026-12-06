@@ -27,8 +27,6 @@ data class ServerStatus(
     val diskFree: Long,
     val diskTotal: Long,
     val threads: Int,
-    val chunks: Int,
-    val entities: Int,
     /** 마지막 익명 피드백 번호 (예전 플러그인이면 0) */
     val feedbackLatest: Long = 0,
 ) {
@@ -49,7 +47,6 @@ data class ServerStatus(
             val heap = j.optJSONObject("heap") ?: JSONObject()
             val sys = j.optJSONObject("system") ?: JSONObject()
             val disk = j.optJSONObject("disk") ?: JSONObject()
-            val world = j.optJSONObject("world") ?: JSONObject()
             return ServerStatus(
                 bootId = j.optString("bootId"),
                 time = j.optLong("time"),
@@ -74,8 +71,6 @@ data class ServerStatus(
                 diskFree = disk.optLong("free", -1),
                 diskTotal = disk.optLong("total", -1),
                 threads = j.optInt("threads"),
-                chunks = world.optInt("chunks"),
-                entities = world.optInt("entities"),
                 feedbackLatest = j.optLong("feedbackLatest", 0),
             )
         }

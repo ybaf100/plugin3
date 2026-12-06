@@ -3,7 +3,6 @@ package dev.groupsurvival.gss.feature;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.bukkit.Bukkit;
-import org.bukkit.World;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.scheduler.BukkitTask;
@@ -51,8 +50,6 @@ public final class MonitorFeature {
     private final long startedAt = System.currentTimeMillis();
 
     private volatile long lastTickNanos = System.nanoTime();
-    private volatile int chunks;
-    private volatile int entities;
     private volatile boolean stallSaved;
     private String previousShutdown = "first";
 
@@ -60,7 +57,6 @@ public final class MonitorFeature {
     private ExecutorService executor;
     private Thread watcher;
     private BukkitTask tickTask;
-    private BukkitTask countTask;
     private int port;
     private byte[] token = new byte[0];
     private String lastProblem = "";
@@ -85,7 +81,6 @@ public final class MonitorFeature {
         writeState(true, false);
 
         tickTask = Bukkit.getScheduler().runTaskTimer(plugin, () -> lastTickNanos = System.nanoTime(), 1L, 1L);
-        countTask = Bukkit.getScheduler().runTaskTimer(plugin, this::countWorld, 20L, 100L);
 
         watcher = new Thread(this::watchMainThread, "GSS-Monitor-Watcher");
         watcher.setDaemon(true);
@@ -98,7 +93,6 @@ public final class MonitorFeature {
         stopHttp();
         if (watcher != null) watcher.interrupt();
         if (tickTask != null) tickTask.cancel();
-        if (countTask != null) countTask.cancel();
         // 정상 종료. 멈췄다가 꺼지는 중이면(stallSaved) 멈춤 기록은 남겨 둠
         writeState(false, stallSaved);
         if (current == this) current = null;
@@ -173,16 +167,6 @@ public final class MonitorFeature {
 
     // ───────────────────────── 상태 수집 ─────────────────────────
 
-    private void countWorld() {
-        int c = 0, e = 0;
-        for (World world : Bukkit.getWorlds()) {
-            c += world.getChunkCount();
-            e += world.getEntityCount() - world.getPlayerCount();
-        }
-        chunks = c;
-        entities = Math.max(0, e);
-    }
-
     private long tickAgoMs() {
         return (System.nanoTime() - lastTickNanos) / 1_000_000L;
     }
@@ -253,7 +237,7 @@ public final class MonitorFeature {
         File dir = plugin.getServer().getWorldContainer();
         j.obj("disk", new Json().num("free", dir.getUsableSpace()).num("total", dir.getTotalSpace()));
         j.num("threads", ManagementFactory.getThreadMXBean().getThreadCount());
-        j.obj("world", new Json().num("chunks", chunks).num("entities", entities));
+        // 불러온 청크·엔티티 수는 보내지 않음: 접속 인원·플레이어 활동을 짐작할 수 있어서 (운영자도 플레이어라 공정성)
         FeedbackFeature fb = FeedbackFeature.current();
         j.num("feedbackLatest", fb == null ? 0 : fb.latestId());
         return j.toString();
