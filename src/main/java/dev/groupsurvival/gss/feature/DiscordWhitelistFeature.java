@@ -59,7 +59,7 @@ public final class DiscordWhitelistFeature {
     private volatile boolean successReply;
     private volatile String startTitle = "";
     /** 서버 켜짐·꺼짐 알림 채널과 문구 (채널이 비면 안 보냄) */
-    private volatile String statusChannel = "", statusStart = "", statusStop = "", statusCrash = "", statusRestart = "";
+    private volatile String statusChannel = "", statusStart = "", statusStop = "", statusCrash = "", statusRestart = "", statusRestarted = "";
     private volatile String statusOpen = "", statusDay = "", statusBorder = "";
     /** 오픈 이 분 전까지는 켜짐·꺼짐 알림을 보내지 않음 (준비하며 껐다 켜는 것) */
     private volatile long statusQuietMinutes = 60;
@@ -151,6 +151,7 @@ public final class DiscordWhitelistFeature {
         statusStart = c.getString("status-start-message", "# 🟢 서버 켜짐").trim();
         statusStop = c.getString("status-stop-message", "# 🔴 서버 꺼짐").trim();
         statusRestart = c.getString("status-restart-message", "# 🔄 서버 재시작\n잠시 뒤 다시 켜집니다.").trim();
+        statusRestarted = c.getString("status-restarted-message", "# 🟢 재시작 완료\n서버가 다시 켜졌습니다. 지금 접속할 수 있습니다.").trim();
         statusCrash = c.getString("status-crash-message", "# 🟠 서버 다시 켜짐\n서버가 예기치 않게 꺼졌다가 다시 켜졌습니다.").trim();
         statusOpen = c.getString("status-open-message", "# 🎉 서버 오픈\n지금부터 접속할 수 있습니다!\n{changes}").trim();
         statusDay = c.getString("status-day-message", "# 📅 {day}일차 시작\n{changes}").trim();
@@ -210,12 +211,16 @@ public final class DiscordWhitelistFeature {
 
     // ───────────────────────── 서버 켜짐·꺼짐 알림 ─────────────────────────
 
-    /** 서버가 다 켜졌을 때 (previous: 지난번 종료 상태 normal / crash / freeze / first) */
-    public void serverStarted(String previous) {
+    /**
+     * 서버가 다 켜졌을 때 (previous: 지난번 종료 상태 normal / crash / freeze / first,
+     * restartedBy: gss restart 로 다시 켜진 것이면 그 이유, 아니면 null). 비정상 종료가 먼저
+     */
+    public void serverStarted(String previous, String restartedBy) {
         if (quietBeforeOpen()) return;
         boolean abnormal = "crash".equals(previous) || "freeze".equals(previous);
-        boolean crash = abnormal && !statusCrash.isEmpty();
-        sendStatus(crash ? statusCrash : statusStart, false, crash ? ORANGE : GREEN);
+        if (abnormal && !statusCrash.isEmpty()) sendStatus(statusCrash, false, ORANGE);
+        else if (restartedBy != null && !statusRestarted.isEmpty()) sendStatus(statusRestarted, false, GREEN);
+        else sendStatus(statusStart, false, GREEN);
     }
 
     /** 서버가 꺼질 때 (플러그인 종료 중이라 보낼 때까지 최대 5초 기다림). restart: gss restart 로 꺼지는 중 */

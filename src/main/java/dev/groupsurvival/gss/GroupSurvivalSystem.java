@@ -68,7 +68,8 @@ public final class GroupSurvivalSystem extends JavaPlugin {
 
         backup = new dev.groupsurvival.gss.feature.BackupFeature(this, fileLog); // 매일 자동 백업 (backup.*)
         backup.start();
-        restart = new dev.groupsurvival.gss.feature.RestartFeature(this, fileLog); // gss restart now / wait
+        restart = new dev.groupsurvival.gss.feature.RestartFeature(this, fileLog); // gss restart now / wait, 매일 06:00 고정 재시작
+        restart.start();
         feedback = new dev.groupsurvival.gss.feature.FeedbackFeature(this, fileLog); // 디스코드 DM 익명 피드백 (feedback.*)
 
         HiddenWorlds hiddenWorlds = new HiddenWorlds(this);
@@ -254,7 +255,8 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         getLogger().info("Group Survival System 활성화 완료");
         // 서버가 다 켜진 뒤(첫 틱) 디스코드에 켜짐 알림. 지난번에 터졌으면 "다시 켜짐"
         String previous = monitor.previousShutdown();
-        Bukkit.getScheduler().runTask(this, () -> discord.serverStarted(previous));
+        String restartedBy = restart.restartedBy(); // gss restart 로 다시 켜졌으면 "재시작 완료" (한 번만)
+        Bukkit.getScheduler().runTask(this, () -> discord.serverStarted(previous, restartedBy));
     }
 
     /**

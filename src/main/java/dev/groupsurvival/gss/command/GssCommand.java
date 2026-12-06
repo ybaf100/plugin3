@@ -150,7 +150,7 @@ public final class GssCommand implements CommandExecutor {
                 sender.sendMessage("        gss discord [reload|test [문구]|unlink <닉네임|디스코드ID>]  (디스코드 봇 상태 / 설정 다시 읽기 / 테스트 메시지 / 연결 해제)");
                 sender.sendMessage("        gss stats <닉네임|결산>  (플레이어 통계 요약 / 전체 순위 → logs/플레이어/)");
                 sender.sendMessage("        gss backup [now [초]]  (자동 백업 상태 / 카운트다운 뒤 백업, 0 = 바로)");
-                sender.sendMessage("        gss restart [now|wait|cancel]  (재시작 상태 / 바로 재시작 / 접속자 0명 30초 유지되면 재시작 / 예약 취소)");
+                sender.sendMessage("        gss restart [now|wait|cancel]  (재시작 상태 / 바로 재시작 / 오전 2~7시에 접속자 0명 30초 유지되면 재시작 / 예약 취소)");
                 sender.sendMessage("        gss feedback [개수|block <번호|닉네임|디스코드ID>|unblock <…>|delete <번호>|on|off]  (디스코드 DM 익명 피드백 보기 / 보낸 사람 차단 / 전체 끄기)");
                 sender.sendMessage("        gss monitor [newtoken]  (휴대폰 감시 앱 주소·토큰 확인 / 토큰 새로 만들기)");
                 sender.sendMessage("        gss notice [reload]  (접속 공지 보기 / Gist 에서 다시 받아오기)");

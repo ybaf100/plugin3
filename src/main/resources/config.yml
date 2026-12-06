@@ -405,9 +405,26 @@ backup:
   start-message: "&e[백업] &f백업을 시작합니다."
 
 # 서버 재시작 (콘솔 gss restart now = 바로, gss restart wait = 접속자 0명이 empty-seconds 초 이어지면, gss restart cancel)
-# 서버를 start.sh(서버운영가이드)로 켜야 다시 켜짐. 그냥 java 로 켰으면 꺼지기만 하므로 명령어가 막힘
+# 플러그인은 서버를 정상 종료만 하고, 다시 켜는 것은 바깥에 맡김:
+#   systemd       = systemd 서비스(Restart=always)가 다시 켬. 플러그인은 명령어·프로세스를 실행하지 않음
+#                   (sudo systemctl stop 으로 끄면 그대로 꺼진 채 = 지금 운영 방식 그대로)
+#   start-script  = scripts/start.sh 로 켰을 때 (start.sh 가 다시 켬)
+#   auto          = start.sh 로 켰으면 start-script, 아니면 재시작 명령을 막음 (꺼지기만 하는 것 방지)
 restart:
+  method: auto
+  # gss restart wait 가 동작하는 시간대 (한국시간). 예약해 두면 이 시간 안에서 접속자 0명이 empty-seconds 초 이어질 때 재시작
+  # 예) 02:00 정각부터 셈 → 02:00:30 까지 아무도 없으면 재시작. 07:00 까지 못 하면 다음 날 02:00 로 넘어감. 비우면 언제든
+  wait-window: "02:00-07:00"
   empty-seconds: 30
+  # 매일 이 시각(한국시간) 고정 재시작 (비우면 끔). 위 method 로 다시 켜 줄 수 있을 때만 함
+  # 백업처럼 1분 전·30초 전·10초 전 채팅 알림, 9초부터 카운트다운. 카운트다운 중 gss restart cancel = 오늘만 건너뜀
+  # 서버가 켜진 지 5분 안이면(방금 재시작했으면) 그날은 건너뜀, 백업 중이면 끝난 뒤
+  daily-time: "06:00"
+  countdown-seconds: 60
+  warn-message: "&c[재시작] &f{seconds}초 후 서버가 재시작됩니다. 잠시 뒤 다시 접속해 주세요."
+  countdown-message: "&c[재시작] &f{seconds}"
+  max-per-5min: 3              # 5분 안에 이보다 많이 재시작하지 않음 (systemd StartLimitBurst 보호, force 로 무시)
+  intent-valid-minutes: 10     # 재시작 요청 뒤 이 시간 안에 다시 켜져야 "재시작 완료" 알림 (오래된 기록은 무시)
   kick-message: "&e서버를 재시작합니다. 잠시 뒤 다시 접속해 주세요."
 
 # 디스코드 봇에게 DM 을 보내면 익명 피드백·버그 제보로 받음 (discord.enabled 가 켜져 있어야 함)
@@ -466,6 +483,7 @@ discord:
   status-start-message: "# 🟢 서버 켜짐"
   status-stop-message: "# 🔴 서버 꺼짐"
   status-restart-message: "# 🔄 서버 재시작\n잠시 뒤 다시 켜집니다."   # gss restart 로 꺼질 때 (꺼짐 대신)
+  status-restarted-message: "# 🟢 재시작 완료\n서버가 다시 켜졌습니다. 지금 접속할 수 있습니다."   # gss restart 뒤 다시 켜졌을 때 (켜짐 대신)
   status-crash-message: "# 🟠 서버 다시 켜짐\n서버가 예기치 않게 꺼졌다가 다시 켜졌습니다."
   status-open-message: "# 🎉 서버 오픈\n지금부터 접속할 수 있습니다!\n{changes}"
   status-day-message: "# 📅 {day}일차 시작\n{changes}"
