@@ -81,6 +81,11 @@ public final class BackupFeature {
         this.startMessage = c.getString("backup.start-message", "&e[백업] &f백업을 시작합니다.");
     }
 
+    /** 지금 백업 중인지 (카운트다운 포함) */
+    public boolean running() {
+        return running;
+    }
+
     public int countdownSeconds() {
         return countdownSeconds;
     }

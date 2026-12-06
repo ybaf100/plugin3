@@ -29,6 +29,8 @@ data class ServerStatus(
     val threads: Int,
     val chunks: Int,
     val entities: Int,
+    /** 마지막 익명 피드백 번호 (예전 플러그인이면 0) */
+    val feedbackLatest: Long = 0,
 ) {
     /** GC 뒤에도 남는 힙 비율 (실제로 쓰는 양). GC 정보가 없으면 지금 사용량 */
     val heapLivePercent: Double
@@ -74,7 +76,35 @@ data class ServerStatus(
                 threads = j.optInt("threads"),
                 chunks = world.optInt("chunks"),
                 entities = world.optInt("entities"),
+                feedbackLatest = j.optLong("feedbackLatest", 0),
             )
+        }
+    }
+}
+
+/** 디스코드 DM 으로 온 익명 피드백 (보낸 사람 정보 없음) */
+data class FeedbackItem(val id: Long, val time: Long, val bug: Boolean, val text: String) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("time", time).put("kind", if (bug) "bug" else "feedback").put("text", text)
+
+    companion object {
+        fun fromJson(o: JSONObject) = FeedbackItem(o.optLong("id"), o.optLong("time"), o.optString("kind") == "bug", o.optString("text"))
+
+        /** /feedback 응답 또는 저장해 둔 목록 ({"items":[...]}) */
+        fun parseList(text: String): List<FeedbackItem> {
+            val arr = JSONObject(text).optJSONArray("items") ?: return emptyList()
+            return (0 until arr.length()).map { fromJson(arr.getJSONObject(it)) }
+        }
+
+        fun listJson(items: List<FeedbackItem>): String =
+            JSONObject().put("items", org.json.JSONArray().apply { items.forEach { put(it.toJson()) } }).toString()
+
+        /**
+         * 받아 둔 목록에 새로 받은 것을 합침 (번호순, 최근 keep 개).
+         * 서버의 마지막 번호가 받아 둔 것보다 작으면 서버 기록이 지워진 것 → 받아 둔 목록을 비움
+         */
+        fun merge(cached: List<FeedbackItem>, fresh: List<FeedbackItem>, latest: Long, keep: Int = 100): List<FeedbackItem> {
+            val base = if (cached.isNotEmpty() && latest < cached.maxOf { it.id }) emptyList() else cached
+            return (base + fresh).associateBy { it.id }.values.sortedBy { it.id }.takeLast(keep)
         }
     }
 }
@@ -127,6 +157,9 @@ object Fmt {
         "before_open" -> "오픈 전"
         else -> "운영 중"
     }
+
+    fun clock(ms: Long): String =
+        java.text.SimpleDateFormat("M/d HH:mm", java.util.Locale.KOREA).format(java.util.Date(ms))
 
     fun previousShutdown(s: String): String = when (s) {
         "crash" -> "비정상 (갑자기 꺼짐)"

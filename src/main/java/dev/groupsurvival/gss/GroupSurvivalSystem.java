@@ -51,6 +51,8 @@ public final class GroupSurvivalSystem extends JavaPlugin {
     private dev.groupsurvival.gss.feature.BottleCampfireFeature bottleCampfire;
     private dev.groupsurvival.gss.feature.MonitorFeature monitor;
     private dev.groupsurvival.gss.feature.BackupFeature backup;
+    private dev.groupsurvival.gss.feature.RestartFeature restart;
+    private dev.groupsurvival.gss.feature.FeedbackFeature feedback;
     private dev.groupsurvival.gss.stats.PlayerStatsFeature stats;
     private dev.groupsurvival.gss.upgrade.LootSources lootSources;
 
@@ -66,6 +68,8 @@ public final class GroupSurvivalSystem extends JavaPlugin {
 
         backup = new dev.groupsurvival.gss.feature.BackupFeature(this, fileLog); // 매일 자동 백업 (backup.*)
         backup.start();
+        restart = new dev.groupsurvival.gss.feature.RestartFeature(this, fileLog); // gss restart now / wait
+        feedback = new dev.groupsurvival.gss.feature.FeedbackFeature(this, fileLog); // 디스코드 DM 익명 피드백 (feedback.*)
 
         HiddenWorlds hiddenWorlds = new HiddenWorlds(this);
         register(hiddenWorlds);
@@ -159,7 +163,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             register(joinNotice);
         }
         register(serverState);
-        Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs, joinNotice, discord));
+        Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs, joinNotice, discord, restart));
 
         register(new DragonFeature(this));
         if (getConfig().getBoolean("hidden.bottle-campfire.enabled", true)) {
@@ -271,12 +275,13 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (borderLogs != null) borderLogs.save();
         if (lootSources != null) lootSources.shutdown();
         if (discord != null) {
-            discord.serverStopping(); // 서버 꺼짐 알림 (status-channel-id)
+            discord.serverStopping(restart != null && restart.restarting()); // 서버 꺼짐(재시작) 알림 (status-channel-id)
             discord.shutdown();
         }
         if (bottleCampfire != null) bottleCampfire.stop();
         if (monitor != null) monitor.shutdown();
         if (backup != null) backup.shutdown();
+        if (restart != null) restart.shutdown();
         if (stats != null) stats.shutdown();
         if (PacketEvents.getAPI() != null) {
             for (PacketListenerCommon listener : packetListeners) {

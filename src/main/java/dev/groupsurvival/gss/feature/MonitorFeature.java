@@ -34,6 +34,9 @@ import java.util.function.Consumer;
  * GET /status  (헤더 Authorization: Bearer <monitor.token>) → 서버 자원 JSON
  * - 보내는 것: TPS, MSPT, 메인 스레드 멈춤 여부, JVM 힙 RAM, 시스템 RAM, CPU, 디스크, 청크/엔티티 수, 가동 시간, 지난번 종료 상태
  * - 보내지 않는 것: 플레이어 이름, 인원 수, 위치 등 플레이어 정보 전부 (엔티티 수에서도 플레이어는 뺌)
+ * - feedbackLatest: 마지막 익명 피드백 번호 (앱이 새 피드백이 있는지 알 수 있게)
+ *
+ * GET /feedback?after=<번호> (같은 토큰) → 디스코드 DM 으로 받은 익명 피드백 (보낸 사람 없이 번호·시각·종류·내용만)
  *
  * 지난번 종료 상태: monitor-state.yml 에 "켜져 있음"을 적어 두고 정상 종료 때 지움.
  * 다음에 켤 때 그대로 남아 있으면 비정상 종료(터짐), 멈춘 채로 꺼졌으면 멈춤.
@@ -144,7 +147,7 @@ public final class MonitorFeature {
     private void handle(HttpExchange ex) throws IOException {
         try (ex) {
             String path = ex.getRequestURI().getPath();
-            if (!"GET".equals(ex.getRequestMethod()) || !"/status".equals(path)) {
+            if (!"GET".equals(ex.getRequestMethod()) || !("/status".equals(path) || "/feedback".equals(path))) {
                 send(ex, 404, "{\"error\":\"not found\"}");
                 return;
             }
@@ -154,7 +157,7 @@ public final class MonitorFeature {
                 send(ex, 401, "{\"error\":\"token\"}");
                 return;
             }
-            send(ex, 200, statusJson());
+            send(ex, 200, "/feedback".equals(path) ? feedbackJson(ex.getRequestURI().getRawQuery()) : statusJson());
         }
     }
 
@@ -251,7 +254,38 @@ public final class MonitorFeature {
         j.obj("disk", new Json().num("free", dir.getUsableSpace()).num("total", dir.getTotalSpace()));
         j.num("threads", ManagementFactory.getThreadMXBean().getThreadCount());
         j.obj("world", new Json().num("chunks", chunks).num("entities", entities));
+        FeedbackFeature fb = FeedbackFeature.current();
+        j.num("feedbackLatest", fb == null ? 0 : fb.latestId());
         return j.toString();
+    }
+
+    /** 익명 피드백 목록 (after 번호 뒤의 것, 최대 50개). 보낸 사람 표시는 넣지 않음 */
+    static String feedbackJson(String query) {
+        long after = 0;
+        if (query != null) for (String part : query.split("&")) {
+            if (part.startsWith("after=")) {
+                try {
+                    after = Long.parseLong(part.substring(6));
+                } catch (NumberFormatException ignored) {
+                    // 0
+                }
+            }
+        }
+        com.google.gson.JsonObject root = new com.google.gson.JsonObject();
+        com.google.gson.JsonArray list = new com.google.gson.JsonArray();
+        FeedbackFeature fb = FeedbackFeature.current();
+        root.addProperty("enabled", fb != null && fb.enabled());
+        root.addProperty("latest", fb == null ? 0 : fb.latestId());
+        if (fb != null) for (FeedbackFeature.Item i : fb.since(after, 50)) {
+            com.google.gson.JsonObject o = new com.google.gson.JsonObject();
+            o.addProperty("id", i.id());
+            o.addProperty("time", i.time());
+            o.addProperty("kind", i.kind());
+            o.addProperty("text", i.text());
+            list.add(o);
+        }
+        root.add("items", list);
+        return root.toString();
     }
 
     private String serverState() {

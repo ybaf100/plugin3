@@ -39,12 +39,14 @@ import org.bukkit.plugin.java.JavaPlugin;
  * - 답장은 채널에 @멘션 (닉네임은 적지 않음), reply-delete-seconds(기본 30초) 뒤 답장만 지움. 참가자가 쓴 메시지는 지우지 않음
  * - 연결 정보·기록: discord-links.yml (닉네임 → 등록한 디스코드 ID), logs/시스템/디스코드.log
  *
+ * - 봇에게 DM 을 보내면 익명 피드백·버그 제보로 받음 (FeedbackFeature, 감시 앱에 표시)
+ *
  * 디스코드 개발자 포털에서 봇의 "MESSAGE CONTENT INTENT" 를 켜야 메시지 내용을 읽을 수 있음.
  */
 public final class DiscordWhitelistFeature {
 
     private static final Pattern NAME = Pattern.compile("^[A-Za-z0-9_]{3,16}$");
-    private static final int INTENTS = (1 << 9) | (1 << 15); // GUILD_MESSAGES | MESSAGE_CONTENT
+    private static final int INTENTS = (1 << 9) | (1 << 12) | (1 << 15); // GUILD_MESSAGES | DIRECT_MESSAGES | MESSAGE_CONTENT
 
     private final JavaPlugin plugin;
     private final FileLog log;
@@ -57,7 +59,7 @@ public final class DiscordWhitelistFeature {
     private volatile boolean successReply;
     private volatile String startTitle = "";
     /** 서버 켜짐·꺼짐 알림 채널과 문구 (채널이 비면 안 보냄) */
-    private volatile String statusChannel = "", statusStart = "", statusStop = "", statusCrash = "";
+    private volatile String statusChannel = "", statusStart = "", statusStop = "", statusCrash = "", statusRestart = "";
     private volatile String statusOpen = "", statusDay = "", statusBorder = "";
     /** 오픈 이 분 전까지는 켜짐·꺼짐 알림을 보내지 않음 (준비하며 껐다 켜는 것) */
     private volatile long statusQuietMinutes = 60;
@@ -94,7 +96,20 @@ public final class DiscordWhitelistFeature {
     private volatile int reconnectDelay = 5;
     private final StringBuilder buffer = new StringBuilder();
 
+    private static DiscordWhitelistFeature current;
+
+    public static DiscordWhitelistFeature current() {
+        return current;
+    }
+
+    /** 이 닉네임을 등록한 디스코드 ID (없으면 null) */
+    public String discordIdOf(String name) {
+        Link link = links.get(name.toLowerCase(java.util.Locale.ROOT));
+        return link == null ? null : link.discord();
+    }
+
     public DiscordWhitelistFeature(JavaPlugin plugin, FileLog log) {
+        current = this;
         this.plugin = plugin;
         this.log = log;
         this.linksFile = new File(plugin.getDataFolder(), "discord-links.yml");
@@ -135,6 +150,7 @@ public final class DiscordWhitelistFeature {
         statusChannel = c.getString("status-channel-id", "").trim();
         statusStart = c.getString("status-start-message", "# 🟢 서버 켜짐").trim();
         statusStop = c.getString("status-stop-message", "# 🔴 서버 꺼짐").trim();
+        statusRestart = c.getString("status-restart-message", "# 🔄 서버 재시작\n잠시 뒤 다시 켜집니다.").trim();
         statusCrash = c.getString("status-crash-message", "# 🟠 서버 다시 켜짐\n서버가 예기치 않게 꺼졌다가 다시 켜졌습니다.").trim();
         statusOpen = c.getString("status-open-message", "# 🎉 서버 오픈\n지금부터 접속할 수 있습니다!\n{changes}").trim();
         statusDay = c.getString("status-day-message", "# 📅 {day}일차 시작\n{changes}").trim();
@@ -202,10 +218,11 @@ public final class DiscordWhitelistFeature {
         sendStatus(crash ? statusCrash : statusStart, false, crash ? ORANGE : GREEN);
     }
 
-    /** 서버가 꺼질 때 (플러그인 종료 중이라 보낼 때까지 최대 5초 기다림) */
-    public void serverStopping() {
+    /** 서버가 꺼질 때 (플러그인 종료 중이라 보낼 때까지 최대 5초 기다림). restart: gss restart 로 꺼지는 중 */
+    public void serverStopping(boolean restart) {
         if (quietBeforeOpen()) return;
-        sendStatus(statusStop, true, RED);
+        if (restart && !statusRestart.isEmpty()) sendStatus(statusRestart, true, ORANGE);
+        else sendStatus(statusStop, true, RED);
     }
 
     /** 일차 시작 (1일차 = 서버 오픈). changes: 그날 바뀌는 것 (월드보더·겉날개·경험치) */
@@ -264,6 +281,8 @@ public final class DiscordWhitelistFeature {
         stop();
         YamlConfiguration file = YamlConfiguration.loadConfiguration(new File(plugin.getDataFolder(), "config.yml"));
         configure(file.getConfigurationSection("discord"));
+        FeedbackFeature fb = FeedbackFeature.current();
+        if (fb != null) fb.configure(file.getConfigurationSection("feedback"));
         start();
         out.accept(enabled && running ? "[GSS] 디스코드 설정을 다시 읽었습니다. 연결 중… (잠시 뒤 gss discord 로 확인)"
                 : "[GSS] 디스코드 봇을 시작하지 않았습니다: " + lastProblem);
@@ -427,9 +446,13 @@ public final class DiscordWhitelistFeature {
             return;
         }
         if (!type.equals("MESSAGE_CREATE")) return;
-        if (!channelId.equals(str(d, "channel_id"))) return;
         JsonObject author = d.getAsJsonObject("author");
         if (author == null || (author.has("bot") && author.get("bot").getAsBoolean())) return;
+        if (!d.has("guild_id")) { // 봇에게 온 DM = 피드백
+            feedback(author.get("id").getAsString(), str(d, "channel_id"), str(d, "content"), d.has("attachments") && !d.getAsJsonArray("attachments").isEmpty());
+            return;
+        }
+        if (!channelId.equals(str(d, "channel_id"))) return;
         if (!registrationOpen()) return; // 오픈 안내(오픈 start-message-minutes-before 분 전) 전에 쓴 메시지는 무시
         String userId = author.get("id").getAsString();
         String messageId = str(d, "id");
@@ -511,6 +534,42 @@ public final class DiscordWhitelistFeature {
                 });
             });
         });
+    }
+
+    // ───────────────────────── DM 피드백 ─────────────────────────
+
+    /** DM 하나를 익명 피드백으로 받고 DM 으로 답장 (보낸 사람·디스코드 ID 는 기록하지 않음) */
+    private void feedback(String userId, String dmChannel, String content, boolean hasFiles) {
+        FeedbackFeature fb = FeedbackFeature.current();
+        if (fb == null || dmChannel.isEmpty()) return;
+        FeedbackFeature.Result result = fb.submit(userId, content);
+        JsonObject e = switch (result) {
+            case ACCEPTED -> {
+                boolean bug = FeedbackFeature.looksLikeBug(content);
+                yield embed("📨 " + (bug ? "버그 제보" : "피드백") + " 전달됨",
+                        "운영자에게 **익명**으로 전달됐습니다. 고마워요!"
+                                + (hasFiles ? "\n(사진·파일은 전달되지 않아요. 내용을 글로 적어 주세요)" : "")
+                                + (bug ? "" : "\n\n버그 제보는 `버그`로 시작해 주세요. 예) 버그 상자가 안 열려요"), GREEN);
+            }
+            case EMPTY -> embed("✏️ 내용이 없음", hasFiles
+                    ? "사진·파일은 전달되지 않아요. 피드백이나 버그 내용을 글로 적어 보내 주세요."
+                    : "피드백이나 버그 내용을 글로 적어 보내 주세요.", YELLOW);
+            case BLOCKED -> embed("⛔ 피드백 차단됨", "운영자가 이 계정의 피드백을 막아 두어 전달되지 않았습니다.", RED);
+            case DISABLED -> embed("💤 피드백을 받지 않는 중", "지금은 피드백을 받지 않습니다.", GREY);
+        };
+        JsonObject body = new JsonObject();
+        body.add("embeds", embeds(e));
+        JsonObject mentions = new JsonObject();
+        mentions.add("parse", new JsonArray());
+        body.add("allowed_mentions", mentions);
+        http.sendAsync(request("/channels/" + dmChannel + "/messages").header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8)).build(),
+                HttpResponse.BodyHandlers.ofString()).whenComplete((r, error) -> {
+            if (error != null || r.statusCode() / 100 != 2) {
+                plugin.getLogger().warning("디스코드 봇: 피드백 DM 답장 실패 (" + (error != null ? error.toString() : "HTTP " + r.statusCode()) + ")");
+            }
+        });
+        if (result == FeedbackFeature.Result.ACCEPTED) plugin.getLogger().info("새 익명 피드백이 왔습니다 (gss feedback 로 보기)");
     }
 
     private void whitelist(String action, String name) {

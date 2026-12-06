@@ -128,6 +128,8 @@ private fun App() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     val history = remember { mutableStateListOf<Sample>() }
     var mc by remember { mutableStateOf<McResult?>(null) }
+    var feedback by remember { mutableStateOf(prefs.feedback) }
+    var feedbackRead by remember { mutableLongStateOf(prefs.feedbackRead) }
 
     // 앱이 화면에 보이는 동안 3초마다 새로 읽기
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -151,6 +153,12 @@ private fun App() {
                     lastOkAt = now
                     history += Sample(p.status.tps1, p.status.heapUsedPercent, p.status.processCpu * 100)
                     while (history.size > 100) history.removeAt(0)
+                    // 새 익명 피드백이 있으면 받아 둠 (앱을 보고 있으니 알림은 안 보냄)
+                    if (p.status.feedbackLatest != (feedback.maxOfOrNull { it.id } ?: 0L)) {
+                        withContext(Dispatchers.IO) { StatusClient.syncFeedback(prefs, p.status.feedbackLatest) }
+                        feedback = prefs.feedback
+                        feedbackRead = prefs.feedbackRead
+                    }
                 }
                 delay(3000)
             }
@@ -185,10 +193,15 @@ private fun App() {
                 mc = null
                 lastOk = null
                 history.clear()
+                feedback = prefs.feedback
+                feedbackRead = prefs.feedbackRead
                 showSettings = false
             }
         } else {
-            Dashboard(prefs, padding, poll, mc, lastOk, lastOkAt, now, history)
+            Dashboard(prefs, padding, poll, mc, lastOk, lastOkAt, now, history, feedback, feedbackRead) {
+                prefs.feedbackRead = feedback.maxOfOrNull { it.id } ?: 0
+                feedbackRead = prefs.feedbackRead
+            }
         }
     }
 }
@@ -198,7 +211,7 @@ private fun App() {
 @Composable
 private fun Dashboard(
     prefs: Prefs, padding: PaddingValues, poll: Poll?, mc: McResult?, status: ServerStatus?, lastOkAt: Long, now: Long,
-    history: List<Sample>,
+    history: List<Sample>, feedback: List<FeedbackItem>, feedbackRead: Long, onReadAll: () -> Unit,
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -251,6 +264,7 @@ private fun Dashboard(
             if (history.size >= 2) item { HistoryCard(history) }
             item { WorldCard(status) }
         }
+        item { FeedbackCard(feedback, feedbackRead, onReadAll) }
         item { MonitoringCard(prefs) }
         item {
             Text(
@@ -456,6 +470,53 @@ private fun WorldCard(s: ServerStatus) {
     }
 }
 
+// ───────────────────────── 익명 피드백 ─────────────────────────
+
+/** 디스코드 봇 DM 으로 온 익명 피드백 (최근 것부터). 보낸 사람은 서버도 모름 */
+@Composable
+private fun FeedbackCard(items: List<FeedbackItem>, read: Long, onReadAll: () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val unread = items.count { it.id > read }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("익명 피드백", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (unread > 0) {
+                    Text("새 ${unread}개", color = Warn, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                    TextButton(onClick = onReadAll) { Text("모두 읽음") }
+                }
+            }
+            if (items.isEmpty()) {
+                Text("아직 없음. 디스코드에서 봇에게 DM 을 보내면 여기에 보입니다.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val shown = items.asReversed().let { if (expanded) it else it.take(5) }
+            shown.forEach { f ->
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("#${f.id}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (f.bug) "버그" else "피드백", style = MaterialTheme.typography.labelMedium,
+                        color = if (f.bug) Bad else MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+                    if (f.id > read) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(Modifier.size(8.dp).background(Warn, CircleShape))
+                    }
+                    Spacer(Modifier.weight(1f))
+                    Text(Fmt.clock(f.time), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text(f.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 2.dp))
+            }
+            if (items.size > 5) {
+                TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "접기" else "더 보기 (${items.size}개)") }
+            }
+            Text("도배하는 사람은 서버 콘솔에서 gss feedback block <번호> 로 차단",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp))
+        }
+    }
+}
+
 // ───────────────────────── 백그라운드 감시 ─────────────────────────
 
 @Composable
@@ -579,6 +640,7 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
     var tps by rememberSaveable { mutableStateOf(prefs.tpsLow.toString()) }
     var keepAwake by rememberSaveable { mutableStateOf(prefs.keepAwake) }
     var liveUpdate by rememberSaveable { mutableStateOf(prefs.liveUpdate) }
+    var feedbackAlerts by rememberSaveable { mutableStateOf(prefs.feedbackAlerts) }
     var testResult by remember { mutableStateOf("") }
 
     LazyColumn(
@@ -680,6 +742,16 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
             }
         }
         item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("익명 피드백 알림", style = MaterialTheme.typography.bodyLarge)
+                    Text("디스코드 봇 DM 으로 피드백·버그 제보가 오면 알림 (감시가 켜져 있을 때)",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = feedbackAlerts, onCheckedChange = { feedbackAlerts = it })
+            }
+        }
+        item {
             Button(
                 onClick = {
                     val changedServer = address.trim() != prefs.address || token.trim() != prefs.token
@@ -695,7 +767,13 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
                     tps.toIntOrNull()?.let { prefs.tpsLow = it }
                     prefs.keepAwake = keepAwake
                     prefs.liveUpdate = liveUpdate
-                    if (changedServer) prefs.alertState = AlertState()
+                    prefs.feedbackAlerts = feedbackAlerts
+                    if (changedServer) {
+                        prefs.alertState = AlertState()
+                        prefs.feedback = emptyList() // 다른 서버의 피드백은 비움
+                        prefs.feedbackNotified = -1
+                        prefs.feedbackRead = 0
+                    }
                     if (prefs.monitoring) MonitorService.start(context)
                     onSaved()
                 },

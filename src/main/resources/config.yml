@@ -404,6 +404,20 @@ backup:
   countdown-message: "&e[백업] &f{seconds}"
   start-message: "&e[백업] &f백업을 시작합니다."
 
+# 서버 재시작 (콘솔 gss restart now = 바로, gss restart wait = 접속자 0명이 empty-seconds 초 이어지면, gss restart cancel)
+# 서버를 start.sh(서버운영가이드)로 켜야 다시 켜짐. 그냥 java 로 켰으면 꺼지기만 하므로 명령어가 막힘
+restart:
+  empty-seconds: 30
+  kick-message: "&e서버를 재시작합니다. 잠시 뒤 다시 접속해 주세요."
+
+# 디스코드 봇에게 DM 을 보내면 익명 피드백·버그 제보로 받음 (discord.enabled 가 켜져 있어야 함)
+# 감시 앱(GSS 모니터)과 콘솔 gss feedback 에 내용만 보임 (보낸 사람은 저장하지 않음, 같은 사람인지만 앎)
+# "버그"로 시작하면 버그 제보로 표시. 도배하는 사람은 gss feedback block <번호> 로 차단 (gss feedback off = 전체 끄기)
+feedback:
+  enabled: true
+  max-length: 1500   # 이보다 긴 글은 잘라서 저장
+  max-stored: 500    # feedback.yml 에 남기는 최근 개수
+
 monitor:
   # 휴대폰 감시 앱(GSS 모니터)이 서버 자원을 읽어 가는 주소 (http://서버주소:port/status)
   # 보내는 것: TPS, RAM, CPU, 디스크, 청크/엔티티 수, 가동 시간, 지난번 종료가 정상이었는지
@@ -451,6 +465,7 @@ discord:
   status-quiet-before-open-minutes: 60
   status-start-message: "# 🟢 서버 켜짐"
   status-stop-message: "# 🔴 서버 꺼짐"
+  status-restart-message: "# 🔄 서버 재시작\n잠시 뒤 다시 켜집니다."   # gss restart 로 꺼질 때 (꺼짐 대신)
   status-crash-message: "# 🟠 서버 다시 켜짐\n서버가 예기치 않게 꺼졌다가 다시 켜졌습니다."
   status-open-message: "# 🎉 서버 오픈\n지금부터 접속할 수 있습니다!\n{changes}"
   status-day-message: "# 📅 {day}일차 시작\n{changes}"

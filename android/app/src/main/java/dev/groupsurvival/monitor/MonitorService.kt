@@ -64,6 +64,10 @@ class MonitorService : Service() {
             val (state, actions) = Alerts.next(prefs.alertState, poll, prefs.thresholds(), System.currentTimeMillis(), mc, mcName)
             prefs.alertState = state
             actions.forEach { Notifier.apply(this, it) }
+            if (poll is Poll.Ok) {
+                val fresh = StatusClient.syncFeedback(prefs, poll.status.feedbackLatest)
+                if (fresh.isNotEmpty() && prefs.feedbackAlerts) Notifier.feedback(this, fresh)
+            }
             Notifier.updateOngoing(this, summary(poll, state, mc, mcName))
             delay(prefs.intervalSec * 1000L)
         }
@@ -145,6 +149,8 @@ object Notifier {
     private const val CH_URGENT = "urgent"
     private const val CH_WARNING = "warning"
     private const val CH_INFO = "info"
+    private const val CH_FEEDBACK = "feedback"
+    const val FEEDBACK_ID = 18
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -166,6 +172,9 @@ object Notifier {
             },
             NotificationChannel(CH_INFO, "복구 알림", NotificationManager.IMPORTANCE_DEFAULT).apply {
                 description = "서버가 다시 켜졌거나 정상으로 돌아왔을 때"
+            },
+            NotificationChannel(CH_FEEDBACK, "익명 피드백", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "디스코드 봇 DM 으로 피드백·버그 제보가 왔을 때"
             },
         ))
     }
@@ -209,6 +218,29 @@ object Notifier {
     fun liveUpdateAllowed(context: Context): Boolean? =
         if (Build.VERSION.SDK_INT >= 36) context.getSystemService(NotificationManager::class.java).canPostPromotedNotifications()
         else null
+
+    /** 새 익명 피드백 알림 (여러 개면 하나로 묶음) */
+    fun feedback(context: Context, items: List<FeedbackItem>) {
+        val bugs = items.count { it.bug }
+        val title = when {
+            items.size == 1 && bugs == 1 -> "🐞 새 버그 제보"
+            items.size == 1 -> "📨 새 피드백"
+            bugs > 0 -> "📨 새 피드백 ${items.size}개 (버그 ${bugs}개)"
+            else -> "📨 새 피드백 ${items.size}개"
+        }
+        val text = items.takeLast(5).joinToString("\n") { (if (it.bug) "[버그] " else "") + it.text.replace('\n', ' ') }
+        val n = Notification.Builder(context, CH_FEEDBACK)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setContentTitle(title)
+            .setContentText(items.last().text.replace('\n', ' '))
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setShowWhen(true)
+            .setContentIntent(openApp(context))
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .build()
+        context.getSystemService(NotificationManager::class.java).notify(FEEDBACK_ID, n)
+    }
 
     fun apply(context: Context, action: AlertAction) {
         val nm = context.getSystemService(NotificationManager::class.java)

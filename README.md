@@ -44,6 +44,7 @@ Paper 26.3용 익명 그룹 서바이벌 플러그인.
 ```bash
 LANG=C.UTF-8 java -jar paper.jar --nogui
 ```
+**`gss restart`를 쓰려면 [`scripts/start.sh`](scripts/start.sh)로 켜세요** (UTF-8·RAM 설정 포함). `gss restart`로 꺼지면 5초 뒤 자동으로 다시 켜고, `stop`으로 끄거나 서버가 터지면 다시 켜지 않습니다. 서버 폴더에 넣고 `JAR`·`MEM` 줄을 맞춘 뒤 `chmod +x start.sh` → `./start.sh`.
 
 ---
 
@@ -93,6 +94,13 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `gss discord reload` | `config.yml`의 `discord` 설정만 다시 읽고 다시 연결 (서버 재시작 필요 없음) |
 | `gss discord unlink <닉네임\|디스코드ID>` | 디스코드 등록 해제 + 화이트리스트에서 빼기 |
 | `gss backup` / `gss backup now [초]` | 자동 백업 상태·디스크 남은 공간 / 카운트다운 뒤 백업 (`backups/` 폴더, 0초 = 바로) |
+| `gss restart` | 재시작 예약 상태, start.sh로 켰는지 |
+| `gss restart now` | 바로 재시작 (접속자는 안내 문구와 함께 내보냄, 백업 중이면 거절) |
+| `gss restart wait` | 접속자 0명이 30초 이어지면 재시작 (`restart.empty-seconds`, 누가 들어오면 처음부터 다시 셈, 백업 중이면 기다림) |
+| `gss restart cancel` | 재시작 예약 취소 |
+| `gss feedback [개수]` | 디스코드 DM으로 온 익명 피드백 최근 목록 (기본 10개, 번호·시각·종류·내용) |
+| `gss feedback block <번호\|닉네임\|디스코드ID>` / `unblock <…>` | 그 피드백을 보낸 사람(또는 그 닉네임을 등록한 디스코드 계정)의 피드백 차단 / 풀기 |
+| `gss feedback delete <번호>` / `on` / `off` | 피드백 하나 지우기 / 피드백 받기 전체 켜기·끄기 |
 | `gss monitor` | 휴대폰 감시 앱용 포트·토큰, 지난번 종료가 정상이었는지 |
 | `gss monitor newtoken` | 감시 앱 토큰 새로 만들기 (예전 토큰은 바로 막힘) |
 | `gss stats <닉네임>` | 그 플레이어의 통계 요약 (오프라인이어도 됨, `통계.txt`도 갱신) |
@@ -449,6 +457,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
   | 언제 | 기본 문구 |
   |---|---|
   | 서버 켜짐 / 꺼짐 | `# 🟢 서버 켜짐` / `# 🔴 서버 꺼짐` (오픈 1시간 전부터만, `status-quiet-before-open-minutes`) |
+  | `gss restart`로 꺼짐 | `# 🔄 서버 재시작` + "잠시 뒤 다시 켜집니다." (꺼짐 대신, `status-restart-message`) |
   | 터졌거나 멈춘 채 꺼졌다가 다시 켜짐 | `# 🟠 서버 다시 켜짐` + 설명 (터지는 순간에는 꺼짐 알림을 보낼 틈이 없음) |
   | 서버 오픈 (1일차 시작) | `# 🎉 서버 오픈` + 그날 바뀌는 것 목록 |
   | 2일차부터 일차 시작 | `# 📅 N일차 시작` + 그날 바뀌는 것 (월드보더 확장, 겉날개 해금, 경험치 배율) |
@@ -471,6 +480,19 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 - 안 될 때: 콘솔 `gss discord`의 "마지막 문제"에 원인이 나옵니다 (토큰 오류, MESSAGE CONTENT INTENT 꺼짐, 채널 ID 틀림, 채널 권한 없음 등).
 - 토큰은 비밀번호와 같습니다. 남에게 보여 주거나 저장소에 올리지 마세요. 유출되면 개발자 포털에서 Reset Token.
 
+### 익명 피드백 · 버그 제보 (디스코드 봇 DM)
+- 디스코드에서 화이트리스트 봇에게 **DM**을 보내면 피드백으로 받습니다. `버그`(또는 `오류`, `bug`)로 시작하면 버그 제보로 표시합니다.
+- **익명**: 보낸 사람의 디스코드 ID·이름은 저장하지 않습니다. `feedback.yml`에는 서버마다 다른 무작위 값(salt)을 섞은 해시만 남아 "같은 사람이 보낸 글인지"만 알 수 있습니다. 콘솔·로그(`시스템/피드백.log`)·감시 앱 어디에도 보낸 사람은 나오지 않습니다.
+- 보낸 사람에게는 DM 임베드로 답합니다: `📨 피드백 전달됨` / `📨 버그 제보 전달됨` (초록), 글 없이 사진만 보내면 `✏️ 내용이 없음` (사진·파일은 전달되지 않음), 차단된 사람은 `⛔ 피드백 차단됨`, 꺼져 있으면 `💤 피드백을 받지 않는 중`.
+- 보는 곳: 휴대폰 감시 앱의 **익명 피드백** 카드(새 피드백 알림도 옴), 콘솔 `gss feedback`.
+- **차단** (도배할 때, 직접): `gss feedback block <번호>` → 그 글을 보낸 사람의 피드백을 더 받지 않습니다 (누군지 몰라도 됨). 닉네임(그 닉네임을 등록한 디스코드 계정)이나 디스코드 ID로도 됩니다. 풀기는 `unblock`. 자동 차단은 없습니다.
+- 설정: `feedback.enabled`(기본 켬, `gss feedback on|off`), `max-length`(기본 1500자, 넘으면 자름), `max-stored`(기본 최근 500개 보관). 봇 설정은 그대로 (DM은 MESSAGE CONTENT INTENT 없이도 읽히고 따로 켤 것 없음). 받는 사람이 봇과 같은 디스코드 서버에 있어야 DM을 보낼 수 있습니다.
+
+### 서버 재시작 (`gss restart`)
+- `gss restart now`: 바로 재시작. `gss restart wait`: **접속자 0명인 상태가 30초 이어지면** 재시작 (누가 들어오면 다시 셈). `gss restart cancel`: 예약 취소.
+- 재시작은 서버 폴더에 `.gss-restart` 표시를 남기고 서버를 끄는 방식이라, **[`scripts/start.sh`](scripts/start.sh)로 켜야 다시 켜집니다.** start.sh 없이 켰으면 꺼지기만 하므로 명령어가 거절됩니다 (systemd 등으로 따로 다시 켜지게 했다면 `gss restart now force`).
+- 접속자는 `restart.kick-message`로 내보냅니다. 서버 소식 채널에는 꺼짐 대신 `🔄 서버 재시작`(주황, `discord.status-restart-message`), 다시 켜지면 `🟢 서버 켜짐`이 갑니다. 기록은 `logs/시스템/재시작.log`.
+
 ### 자동 백업
 - 매일 `backup.time`(기본 **23:50**, 한국시간)에 `world` 폴더 전체(26.x는 네더·엔드·플레이어 데이터가 모두 그 안)와 `plugins/GroupSurvivalSystem/`을 서버 폴더의 `backups/yyyy-MM-dd_HH-mm_auto/`에 그대로 복사합니다 (압축 안 함: 지역 파일은 이미 압축돼 있고 CPU를 아낌).
 - 시작 전 채팅 알림: 1분 전·30초 전·10초 전, 9초부터 1초마다 카운트다운, 시작 (`backup.countdown-seconds`, `backup.warn-message`·`countdown-message`·`start-message`). 자동 백업은 그만큼 일찍 카운트다운을 시작해 정한 시각에 백업합니다.
@@ -484,6 +506,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 
 - 플러그인이 `http://서버주소:25580/status`로 서버 자원만 알려 줍니다 (`monitor.port`). 토큰(`monitor.token`, 첫 실행 때 자동 생성)이 맞아야 응답합니다.
 - **플레이어 정보는 보내지 않습니다.** 이름, 인원 수, 위치 모두 없음. 엔티티 수에서도 플레이어는 뺍니다.
+- **익명 피드백**: 같은 토큰으로 `/feedback`에서 디스코드 DM 피드백의 번호·시각·종류(피드백/버그)·내용만 받습니다 (보낸 사람 없음). 앱 화면의 **익명 피드백** 카드에 최근 것부터 보이고(새 것은 점 표시, "모두 읽음"), 백그라운드 감시 중이면 새 피드백 알림이 옵니다 (앱 설정에서 끌 수 있음).
 - 보내는 것: TPS(1·5·15분), MSPT, 메인 스레드 멈춤 여부, 마인크래프트 힙 RAM(사용·최대·GC 뒤 남는 양), 서버 컴퓨터 RAM(전체·남은 양), CPU(서버·컴퓨터 전체), 디스크, 스레드 수, 불러온 청크·엔티티 수, 가동 시간, 서버 상태(오픈 전·운영 중·점검 중), **지난번 종료가 정상이었는지**
 - 지난번 종료: 켜질 때 `monitor-state.yml`에 "켜져 있음"을 적고 정상 종료 때 지웁니다. 다음에 켤 때 남아 있으면 **비정상 종료(터짐)**, 메인 스레드가 15초 넘게 멈춘 채로 꺼졌으면 **멈춤**으로 표시합니다.
 - 앱 알림

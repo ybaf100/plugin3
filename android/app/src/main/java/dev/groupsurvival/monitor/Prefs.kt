@@ -91,6 +91,30 @@ class Prefs(context: Context) {
             .putBoolean("a.tps", v.tpsLow)
             .apply()
 
+    /** 알림까지 보낸 마지막 피드백 번호 (-1 = 아직 한 번도 안 받음 → 처음에는 예전 것을 알리지 않음) */
+    var feedbackNotified: Long
+        get() = sp.getLong("fb.notified", -1)
+        set(v) = sp.edit().putLong("fb.notified", v).apply()
+
+    /** 앱에서 "읽음"으로 표시한 마지막 피드백 번호 */
+    var feedbackRead: Long
+        get() = sp.getLong("fb.read", 0)
+        set(v) = sp.edit().putLong("fb.read", v).apply()
+
+    /** 받아 둔 피드백 (최근 100개) */
+    var feedback: List<FeedbackItem>
+        get() = try {
+            FeedbackItem.parseList(sp.getString("fb.items", null) ?: return emptyList())
+        } catch (e: org.json.JSONException) {
+            emptyList()
+        }
+        set(v) = sp.edit().putString("fb.items", FeedbackItem.listJson(v)).apply()
+
+    /** 피드백 알림 받기 */
+    var feedbackAlerts: Boolean
+        get() = sp.getBoolean("fb.alerts", true)
+        set(v) = sp.edit().putBoolean("fb.alerts", v).apply()
+
     val configured: Boolean get() = address.isNotBlank() && token.isNotBlank()
 
     fun thresholds() = Thresholds(heapPercent = heapPercent, sysFreeMb = sysFreeMb, tps = tpsLow.toDouble())
@@ -111,6 +135,50 @@ object StatusClient {
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
+    /** /status 주소 → 같은 서버의 /feedback 주소 */
+    fun feedbackUrl(address: String, after: Long): String =
+        url(address).substringBefore('?').substringBeforeLast('/') + "/feedback?after=$after"
+
+    /** 익명 피드백 받기 (after 번호 뒤의 것). 실패하면 null. 메인 스레드에서 부르면 안 됨 */
+    fun fetchFeedback(address: String, token: String, after: Long): List<FeedbackItem>? = try {
+        val conn = URL(feedbackUrl(address, after)).openConnection() as HttpURLConnection
+        try {
+            conn.connectTimeout = 6000
+            conn.readTimeout = 6000
+            conn.useCaches = false
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            if (conn.responseCode == 200) FeedbackItem.parseList(conn.inputStream.bufferedReader().use { it.readText() }) else null
+        } finally {
+            conn.disconnect()
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * 서버의 마지막 피드백 번호가 받아 둔 것과 다르면 새 피드백을 받아 Prefs 에 합침.
+     * 돌려주는 것: 아직 알림을 안 보낸 새 피드백 (처음 받을 때는 비어 있음 = 예전 것은 알리지 않음)
+     */
+    fun syncFeedback(prefs: Prefs, latest: Long): List<FeedbackItem> {
+        val cached = prefs.feedback
+        val have = cached.maxOfOrNull { it.id } ?: 0
+        if (latest == have) {
+            if (prefs.feedbackNotified < 0) prefs.feedbackNotified = latest // 처음: 지금까지 것은 알린 것으로
+            return emptyList()
+        }
+        val after = if (latest < have) 0 else have
+        val fresh = fetchFeedback(prefs.address, prefs.token, after) ?: return emptyList()
+        prefs.feedback = FeedbackItem.merge(cached, fresh, latest)
+        if (latest < have) {
+            prefs.feedbackRead = 0
+            prefs.feedbackNotified = latest
+            return emptyList()
+        }
+        val notified = prefs.feedbackNotified
+        prefs.feedbackNotified = maxOf(latest, notified)
+        return if (notified < 0) emptyList() else fresh.filter { it.id > notified }
     }
 
     /**
