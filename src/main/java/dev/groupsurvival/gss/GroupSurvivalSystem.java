@@ -319,6 +319,12 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             getLogger().info("디스코드 오픈 안내를 1시간 전 → 3시간 전으로 바꿨습니다 (discord.start-message-minutes-before)");
             migrated = true;
         }
+        // 플레이어가 보이는 거리: 예전 기본값 48 → 96 (직접 바꾼 값이면 건드리지 않음)
+        if (config.isSet("anonymity.visibility-range") && config.getDouble("anonymity.visibility-range") == 48) {
+            config.set("anonymity.visibility-range", 96);
+            getLogger().info("플레이어가 보이는 거리를 48 → 96블록으로 바꿨습니다 (anonymity.visibility-range)");
+            migrated = true;
+        }
         // Lunar 모드 제한: 예전 기본 목록 그대로면 높이 제한(HeightLimit) 표시도 끔 (목록을 직접 고쳤으면 건드리지 않음)
         java.util.List<String> lunarOld = java.util.List.of("Minimap.ENABLED", "Coordinates.ENABLED", "Waypoints.ENABLED",
                 "LocatorBar.ENABLED", "TeamView.ENABLED", "Markers.ENABLED", "MumbleLink.ENABLED", "Waila.SHOW_BLOCK_COORDS",

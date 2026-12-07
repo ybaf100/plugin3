@@ -48,7 +48,7 @@ public final class AnonymityFeature implements Listener {
         String name = plugin.getConfig().getString("anonymity.anonymous-name", "익명");
         if (name == null || name.isBlank()) name = "익명";
         this.anonymousName = name.length() > 16 ? name.substring(0, 16) : name;
-        double range = Math.max(4, plugin.getConfig().getDouble("anonymity.visibility-range", 48));
+        double range = Math.max(4, plugin.getConfig().getDouble("anonymity.visibility-range", 96));
         this.showRangeSq = range * range;
         this.hideRangeSq = (range + 8) * (range + 8);
         this.hideServerList = plugin.getConfig().getBoolean("anonymity.hide-server-list-players", true);

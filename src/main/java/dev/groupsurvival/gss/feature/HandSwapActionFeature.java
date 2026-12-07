@@ -1,6 +1,8 @@
 package dev.groupsurvival.gss.feature;
 
 import dev.groupsurvival.gss.util.FileLog;
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.ItemLore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,15 +21,14 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
-import org.bukkit.inventory.meta.CompassMeta;
-import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
  * 손에 든 아이템 + F(손 바꾸기) 기능.
  * - 양털(모든 색): 들고 있는 개수만큼 하얀 현수막으로 1:1 교환
- * - 일반 나침반: 현재 좌표를 채팅으로 확인하고 "좌표 확인이 완료된 나침반" 설명을 붙임 (나침반당 1회)
- *   이미 확인한 나침반이면 안내만 하고 손 바꾸기는 그대로 진행. 자석석 나침반/회복 나침반은 해당 없음
+ * - 나침반(자석석 나침반 포함): 현재 좌표를 채팅으로 확인하고 "좌표 확인이 완료된 나침반" 설명을 붙임 (나침반당 1회)
+ *   이미 확인한 나침반이면 안내만 하고 손 바꾸기는 그대로 진행. 회복 나침반은 해당 없음
+ *   설명(lore) 컴포넌트만 바꾸므로 자석석 나침반이 가리키는 자석석·추적 여부는 그대로 남음
  * 모든 교환/확인은 plugins/GroupSurvivalSystem/logs/시스템/ 에 기록.
  */
 public final class HandSwapActionFeature implements Listener {
@@ -72,7 +73,7 @@ public final class HandSwapActionFeature implements Listener {
             return;
         }
 
-        if (coordinateCheck && type == Material.COMPASS && !isLodestoneCompass(tool)) {
+        if (coordinateCheck && type == Material.COMPASS) {
             Location loc = player.getLocation();
             if (isChecked(tool)) {
                 // Skript 원본과 같이 이벤트는 취소하지 않음 (손 바꾸기는 그대로 진행)
@@ -91,13 +92,12 @@ public final class HandSwapActionFeature implements Listener {
                 tool = tool.clone();
                 tool.setAmount(1);
             }
-            ItemMeta meta = tool.getItemMeta();
             List<Component> lore = new ArrayList<>();
             // 로어는 기본이 기울임체라서 꺼 줌 (색은 설정 문구의 색 그대로, 색이 없으면 회색)
             lore.add(Component.text(" ").decoration(TextDecoration.ITALIC, false));
             lore.add(LEGACY.deserialize(checkedLore).colorIfAbsent(NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false));
-            meta.lore(lore);
-            tool.setItemMeta(meta);
+            // 설명 컴포넌트만 바꿈: ItemMeta 를 통째로 다시 쓰지 않아서 자석석 정보(lodestone_tracker)는 손대지 않음
+            tool.setData(DataComponentTypes.LORE, ItemLore.lore(lore));
             inventory.setItemInMainHand(tool); // 손에는 확인한 1개 (먼저 넣어야 나머지가 손 칸으로 들어가지 않음)
             if (rest != null) {
                 for (ItemStack overflow : inventory.addItem(rest).values()) {
@@ -126,9 +126,5 @@ public final class HandSwapActionFeature implements Listener {
         String text = String.format(java.util.Locale.ROOT, "%.2f", value);
         if (text.contains(".")) text = text.replaceAll("0+$", "").replaceAll("\\.$", "");
         return text;
-    }
-
-    private static boolean isLodestoneCompass(ItemStack item) {
-        return item.getItemMeta() instanceof CompassMeta meta && meta.hasLodestone();
     }
 }
