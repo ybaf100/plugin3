@@ -28,10 +28,9 @@ import org.bukkit.scheduler.BukkitTask;
  *   매일 restart.daily-time(기본 06:00, 한국시간) 고정 재시작: 백업처럼 1분 전·30초 전·10초 전 채팅 알림, 9초부터 카운트다운
  *     (서버가 켜진 지 5분 안이거나 오늘 이미 했으면 안 함, 백업 중이면 끝난 뒤, 카운트다운 중 gss restart cancel 로 오늘만 건너뜀)
  *
- * 플러그인은 서버를 정상 종료(Bukkit.shutdown, 메인 스레드)만 하고, 다시 켜는 것은 바깥에 맡김:
- *   restart.method: systemd       → systemd 서비스의 Restart=always 가 다시 켬 (플러그인은 프로세스·명령어를 실행하지 않음)
- *   restart.method: start-script  → scripts/start.sh 가 .gss-restart 표시를 보고 다시 켬
- *   restart.method: auto          → start.sh(GSS_RESTART_LOOP=1)로 켰으면 start-script, 아니면 막음 (systemd 는 명시적으로 골라야 함)
+ * 재시작은 서버의 restart 명령을 그대로 실행 (조건 확인 없음):
+ *   spigot.yml 의 restart-script 가 있으면 그것으로 다시 켜고, 없으면 서버가 꺼짐 → systemd(Restart=always)가 다시 켬
+ *   restart.method: start-script 이면 scripts/start.sh 용 .gss-restart 표시도 남김
  *
  * 재시작 의도는 restart-state.yml 에 원자적으로 기록 → 다음 실행 때 한 번만 읽고 지움:
  *   방금(intent-valid-minutes 안) 요청된 재시작이면 디스코드에 "재시작 완료", 오래된 기록이면 무시.
@@ -118,11 +117,6 @@ public final class RestartFeature {
     /** 매일 고정 재시작 확인 시작 (1초마다, 플러그인이 켜진 뒤) */
     public void start() {
         if (dailyTime == null) return;
-        if (effectiveMethod() == null) {
-            plugin.getLogger().warning("매일 " + dailyTime + " 고정 재시작이 켜져 있지만 다시 켜 줄 방법이 없어 하지 않습니다 "
-                    + "(restart.method: systemd 또는 start.sh, 끄려면 restart.daily-time: \"\")");
-            return;
-        }
         dailyTask = Bukkit.getScheduler().runTaskTimer(plugin, this::dailyTick, 20L, 20L);
     }
 
@@ -197,29 +191,6 @@ public final class RestartFeature {
         };
     }
 
-    private boolean checkMethod(boolean force, Consumer<String> out) {
-        String m = effectiveMethod();
-        if ("systemd".equals(m)) {
-            if (systemdUnit() == null) out.accept("[GSS] 참고: restart.method 가 systemd 인데 systemd 서비스 안에서 실행 중인 것 같지 않습니다. "
-                    + "서비스에 Restart=always 가 없으면 꺼지기만 합니다.");
-            return true;
-        }
-        if ("start-script".equals(m)) {
-            if (underStartScript() || force) return true;
-            out.accept("[GSS] restart.method 가 start-script 인데 start.sh 로 켜지 않았습니다 (꺼지기만 함). 강제로 하려면 force.");
-            return false;
-        }
-        if (force) return true;
-        String unit = systemdUnit();
-        out.accept("[GSS] 서버를 다시 켜 줄 방법이 정해지지 않아 재시작하면 꺼지기만 합니다 (restart.method: auto).");
-        if (unit != null) {
-            out.accept("  systemd 서비스(" + unit + ")로 실행 중입니다. 서비스에 Restart=always 가 있으면 config.yml 에 restart.method: systemd 로 바꾸고 서버를 한 번 재시작하세요.");
-        } else {
-            out.accept("  systemd(Restart=always)로 운영하면 restart.method: systemd, 아니면 scripts/start.sh 로 켜세요. 강제로 하려면 force.");
-        }
-        return false;
-    }
-
     // ───────────────────────── 명령어 ─────────────────────────
 
     public void command(String[] args, Consumer<String> out) {
@@ -231,7 +202,7 @@ public final class RestartFeature {
         }
         switch (sub) {
             case "now" -> {
-                if (!checkMethod(force, out) || !checkLimit(force, out)) return;
+                if (!checkLimit(force, out)) return;
                 if (backupRunning()) {
                     startPending(Pending.NOW_AFTER_BACKUP);
                     out.accept("[GSS] 지금 백업 중입니다. 백업이 끝나는 대로 재시작합니다 (취소: gss restart cancel).");
@@ -242,7 +213,7 @@ public final class RestartFeature {
                 restart("바로 재시작 (gss restart now)", out);
             }
             case "wait" -> {
-                if (!checkMethod(force, out) || !checkLimit(force, out)) return;
+                if (!checkLimit(force, out)) return;
                 if (pending != Pending.NONE) {
                     out.accept("[GSS] 이미 재시작을 예약해 두었습니다. " + pendingStatus());
                     return;
@@ -280,13 +251,12 @@ public final class RestartFeature {
         String unit = systemdUnit();
         List<String> out = new ArrayList<>();
         out.add("[GSS] 재시작: " + (restarting ? "재시작하는 중" : pending == Pending.NONE ? "예약 없음" : "예약됨 · " + pendingStatus()));
-        out.add("  방식: restart.method=" + method + " → " + (m == null ? "다시 켜 줄 것 없음 (재시작 명령 막힘)"
-                : m.equals("systemd") ? "systemd 가 다시 켬" : "start.sh 가 다시 켬"));
+        out.add("  방식: 서버 restart 명령 실행" + (m == null ? "" : m.equals("systemd") ? " (systemd 가 다시 켬)" : " (start.sh 가 다시 켬)"));
         out.add("  systemd 서비스: " + (unit == null ? "아님" : unit) + " · start.sh: " + (underStartScript() ? "사용 중" : "아님"));
         out.add("  최근 5분 GSS 재시작 " + recentCount() + "/" + maxPer5Min + "번"
                 + (restartedBy != null ? " · 이번 실행은 GSS 재시작으로 켜짐 (" + restartedBy + ")" : ""));
         out.add("  매일 고정 재시작: " + (dailyTime == null ? "끔 (restart.daily-time)" : dailyTime + " (한국시간)"
-                + (dailyTask == null ? " · 다시 켜 줄 방법이 없어 안 함" : dailyLeft >= 0 ? " · " + dailyLeft + "초 뒤"
+                + (dailyLeft >= 0 ? " · " + dailyLeft + "초 뒤"
                 : dailyWaitingBackup ? " · 백업 끝나길 기다리는 중" : java.time.LocalDate.now(KST).equals(dailyDone) ? " · 오늘은 함" : "")));
         out.add("  gss restart now (바로) · wait (" + windowText() + " 사이 접속자 0명 " + emptySeconds + "초 유지되면) · cancel (예약 취소)");
         return out;
@@ -443,7 +413,8 @@ public final class RestartFeature {
         out.accept("[GSS] 서버를 재시작합니다: " + why);
         var message = LEGACY.deserialize(kickMessage);
         for (Player p : Bukkit.getOnlinePlayers()) p.kick(message);
-        Bukkit.shutdown();
+        // 서버의 restart 명령 그대로 (spigot.yml restart-script 가 있으면 그것으로 다시 켜고, 없으면 꺼짐 → systemd Restart=always 가 다시 켬)
+        Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "restart");
     }
 
     public void shutdown() {

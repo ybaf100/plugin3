@@ -44,7 +44,7 @@ Paper 26.3용 익명 그룹 서바이벌 플러그인.
 ```bash
 LANG=C.UTF-8 java -jar paper.jar --nogui
 ```
-**`gss restart`(서버 재시작)를 쓰려면 다시 켜 주는 것이 있어야 합니다.** systemd 서비스(`Restart=always`)로 운영하면 `config.yml`에 `restart.method: systemd`만 넣으면 됩니다 (Ubuntu·서비스 설정은 그대로). systemd가 없으면 [`scripts/start.sh`](scripts/start.sh)로 켜세요 (서버 폴더에 넣고 `JAR`·`MEM` 줄을 맞춘 뒤 `chmod +x start.sh` → `./start.sh`). 자세한 것은 아래 [서버 재시작](#서버-재시작-gss-restart).
+**`gss restart`(서버 재시작)는 서버의 `restart` 명령을 그대로 실행합니다. 따로 설정할 것은 없습니다.** systemd 서비스(`Restart=always`)로 운영하면 서버가 꺼진 뒤 systemd가 다시 켭니다. 자세한 것은 아래 [서버 재시작](#서버-재시작-gss-restart).
 
 ---
 
@@ -497,14 +497,13 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 ### 서버 재시작 (`gss restart`)
 - `gss restart now`: 바로 재시작 (백업 중이면 백업이 끝나는 대로).
 - `gss restart wait`: 예약 재시작. **`restart.wait-window`(기본 `02:00-07:00`, 한국시간) 안에서만** 접속자 0명이 30초 이어지면 재시작합니다. 예약해 두면 2시 정각부터 세기 시작해 2시 0분 30초까지 아무도 없으면 바로 재시작, 접속자가 있으면 다 나가고 30초 뒤 재시작합니다. 누가 들어오면 처음부터 다시 세고, 백업 중이면 기다립니다. 7시까지 못 하면 다음 날 2시로 넘어갑니다 (예약은 그대로). 비우면 시간 제한 없음.
-- **매일 오전 6시 고정 재시작** (`restart.daily-time`, 기본 `06:00`, 비우면 끔): 백업처럼 채팅으로 1분 전·30초 전·10초 전 알림, 9초부터 카운트다운 뒤 재시작합니다 (`restart.countdown-seconds`·`warn-message`·`countdown-message`). 하루 한 번만 하고(`restart-state.yml`에 날짜 기록), 서버가 켜진 지 5분이 안 됐으면(예: 새벽 예약 재시작 직후) 그날은 건너뜁니다. 백업 중이면 끝난 뒤, 카운트다운 중 `gss restart cancel`이면 그날만 건너뜁니다. 다시 켜 줄 방법(`restart.method`)이 없으면 하지 않습니다.
+- **매일 오전 6시 고정 재시작** (`restart.daily-time`, 기본 `06:00`, 비우면 끔): 백업처럼 채팅으로 1분 전·30초 전·10초 전 알림, 9초부터 카운트다운 뒤 재시작합니다 (`restart.countdown-seconds`·`warn-message`·`countdown-message`). 하루 한 번만 하고(`restart-state.yml`에 날짜 기록), 서버가 켜진 지 5분이 안 됐으면(예: 새벽 예약 재시작 직후) 그날은 건너뜁니다. 백업 중이면 끝난 뒤, 카운트다운 중 `gss restart cancel`이면 그날만 건너뜁니다.
 - `gss restart cancel`: 예약 취소 (고정 재시작 카운트다운 중이면 그것도 취소). `gss restart`: 상태.
-- **플러그인은 서버를 정상 종료(Paper API, 메인 스레드)만 하고, 다시 켜는 것은 바깥에 맡깁니다.** 프로세스를 만들거나 명령어를 실행하지 않습니다. `restart.method`로 고릅니다:
-  | `restart.method` | 다시 켜 주는 것 | 필요한 것 |
-  |---|---|---|
-  | `systemd` | systemd 서비스의 `Restart=always` | 서비스 설정 그대로. `sudo systemctl stop`으로 끄면 지금처럼 꺼진 채로 있음 |
-  | `start-script` | [`scripts/start.sh`](scripts/start.sh) (`.gss-restart` 표시를 보고 다시 켬) | `./start.sh`로 켜기 |
-  | `auto` (기본) | start.sh로 켰으면 start-script, 아니면 **명령어를 막음** (꺼지기만 하는 것 방지). systemd로 실행 중이면 `systemd`로 바꾸라고 알려 줌 | – |
+- **재시작 = 서버의 `restart` 명령 실행** (접속자는 `restart.kick-message`로 먼저 내보냄). 조건 확인 없이 바로 실행합니다.
+  - `spigot.yml`의 `restart-script`(기본 `./start.sh`) 파일이 **없으면** 서버가 꺼지고, systemd(`Restart=always`)가 다시 켭니다 ← 지금 운영 서버
+  - 그 파일이 **있으면** 그 스크립트로 다시 켭니다 (systemd로 운영할 때는 서버 폴더에 `start.sh`를 두지 마세요. 두 번 켜질 수 있음)
+  - `sudo systemctl stop minecraft`로 끄면 지금처럼 꺼진 채로 있습니다.
+  - `restart.method: start-script`이면 [`scripts/start.sh`](scripts/start.sh)용 `.gss-restart` 표시도 남깁니다 (그 밖에는 `auto` 그대로 두면 됨).
 - **재시작 기록**: 재시작 직전에 `plugins/GroupSurvivalSystem/restart-state.yml`에 이유·시각을 원자적으로(임시 파일 → 바꿔 끼우기) 적고, 다음에 켜질 때 한 번 읽고 지웁니다. `restart.intent-valid-minutes`(10분) 안에 다시 켜졌으면 GSS 재시작으로 보고 `🟢 재시작 완료`를 보내고, 그보다 오래된 기록은 무시합니다 → 일반 종료·재시작과 구분되고 같은 알림이 두 번 가지 않습니다.
 - **연속 재시작 방지**: 5분 안에 `restart.max-per-5min`(3)번까지만 (systemd `StartLimitBurst`에 걸려 서버가 아예 안 켜지는 것 방지, `force`로 무시). 이미 재시작 중이면 다음 명령은 무시합니다. 켜질 때 자동으로 재시작하는 일은 없으므로 재시작 반복이 생기지 않습니다.
 - 접속자는 `restart.kick-message`로 내보냅니다. 서버 소식 채널: 꺼질 때 `🔄 서버 재시작`(주황, `discord.status-restart-message`), 다시 켜지면 `🟢 재시작 완료`(`status-restarted-message`). 지난번 종료가 비정상(터짐)이었으면 `🟠 서버 다시 켜짐`이 먼저입니다. 기록은 `logs/시스템/재시작.log`.
