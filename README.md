@@ -247,6 +247,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 
 #### 포화 강화
 - 해금 한 번으로 **영구 포화**를 얻습니다. 죽어도 다시 지급되고, 창의 버튼으로 켜고 끌 수 있습니다.
+- **교전 중에는 꺼집니다.** 플레이어와 피해를 주고받아 교전이 시작되면 영구 포화가 사라지고, 포화 수치(배고픔 칸 뒤에 숨은 값)가 0이 됩니다. 배고픔 칸은 그대로입니다. 교전이 끝나면(`offline-body.combat-seconds`, 기본 30초) 다시 켜집니다. 기록: `강화/포화.log`
 
 | 단계 | 재료 |
 |---|---|
@@ -673,6 +674,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `haste-upgrade.advancements` | 광질 도전과제 목록 | `"현재 단계": 개수` 또는 `"현재 단계": [도전과제 키 목록]` |
 | `saturation-upgrade.steps` | 위 표 | `"0": { 아이템: 개수 }` (해금 재료) |
 | `saturation-upgrade.advancements` | `[minecraft:husbandry/balanced_diet]` | 해금 도전과제 조건 |
+| `saturation-upgrade.combat-off` | `true` | 교전 중 영구 포화 끔 + 교전 시작 때 포화 수치 0 |
 | `border-logs.enabled` | `true` | 월드보더 안 원목 기록 |
 | `border-logs.base-stage` | `3` | "보더 안에 있는지" 판단 기준 단계 (보더가 더 넓어지면 함께 넓어짐) |
 | `join-notice.gist-url` | `https://gist.github.com/ybaf100/36effef43699a5f855b787eb85239e6a` | 접속 공지 Gist 주소 (비어 있으면 켤 때 이 주소로 채움) |

@@ -43,7 +43,7 @@ public final class PermanentEffects implements Listener {
         return new PotionEffect(type, PotionEffect.INFINITE_DURATION, amplifier, false, false, true);
     }
 
-    private static boolean isSystemEffect(PotionEffect effect) {
+    public static boolean isSystemEffect(PotionEffect effect) {
         return effect != null && effect.isInfinite() && !effect.hasParticles();
     }
 

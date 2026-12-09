@@ -218,6 +218,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         if (getConfig().getBoolean("offline-body.enabled", true)) {
             offlineBodies = new OfflineBodyFeature(this, fileLog, safeZone::isInZone, heads);
             register(offlineBodies);
+            if (upgrades != null) upgrades.linkCombat(offlineBodies);
         }
 
         AnonymityFeature anonymity = new AnonymityFeature(this);

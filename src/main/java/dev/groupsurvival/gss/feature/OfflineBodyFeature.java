@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -142,6 +143,10 @@ public final class OfflineBodyFeature implements Listener {
     private final Map<UUID, Long> lastCombat = new ConcurrentHashMap<>();
     /** 교전 액션바를 띄워 둔 플레이어 (끝나면 "교전 종료" 한 번) */
     private final Set<UUID> combatBarShown = ConcurrentHashMap.newKeySet();
+    /** 지금 교전 중으로 본 플레이어 (교전 시작/끝 알림용) */
+    private final Set<UUID> combatActive = ConcurrentHashMap.newKeySet();
+    private final List<Consumer<Player>> combatStartListeners = new ArrayList<>();
+    private final List<Consumer<Player>> combatEndListeners = new ArrayList<>();
     private final boolean combatBar;
     private final String combatBarText;
     private final String combatBarSafeText;
@@ -170,12 +175,16 @@ public final class OfflineBodyFeature implements Listener {
         this.combatBarSafeText = config.getString("offline-body.action-bar.safe-zone-text", DEFAULT_COMBAT_SAFE_TEXT);
         this.combatBarEndText = config.getString("offline-body.action-bar.end-text", DEFAULT_COMBAT_END_TEXT);
         load();
-        // 교전 중 액션바 (남은 초)
-        if (combatBar) {
-            plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
-                for (Player player : plugin.getServer().getOnlinePlayers()) showCombat(player);
-            }, 10L, 10L);
-        }
+        // 교전 중 액션바 (남은 초) + 교전이 끝났는지 확인
+        plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+            for (Player player : plugin.getServer().getOnlinePlayers()) {
+                if (combatBar) showCombat(player);
+                if (combatActive.contains(player.getUniqueId()) && !isInCombat(player)) {
+                    combatActive.remove(player.getUniqueId());
+                    for (Consumer<Player> listener : combatEndListeners) listener.accept(player);
+                }
+            }
+        }, 10L, 10L);
         // 오래된 용암·불 기록 정리
         plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
             long now = System.currentTimeMillis();
@@ -206,8 +215,31 @@ public final class OfflineBodyFeature implements Listener {
         long now = System.currentTimeMillis();
         lastCombat.put(victim.getUniqueId(), now);
         lastCombat.put(attacker.getUniqueId(), now);
+        markCombat(victim);
+        markCombat(attacker);
         showCombat(victim);
         showCombat(attacker);
+    }
+
+    /** 교전 중인지 (마지막으로 플레이어와 피해를 주고받은 뒤 combat-seconds 안) */
+    public boolean isInCombat(Player player) {
+        Long since = lastCombat.get(player.getUniqueId());
+        return since != null && System.currentTimeMillis() - since < combatMillis;
+    }
+
+    /** 교전이 새로 시작될 때 (이미 교전 중이면 다시 부르지 않음) */
+    public void onCombatStart(Consumer<Player> listener) {
+        combatStartListeners.add(listener);
+    }
+
+    /** 교전이 끝날 때 (combat-seconds 동안 피해를 주고받지 않음) */
+    public void onCombatEnd(Consumer<Player> listener) {
+        combatEndListeners.add(listener);
+    }
+
+    private void markCombat(Player player) {
+        if (!combatActive.add(player.getUniqueId())) return;
+        for (Consumer<Player> listener : combatStartListeners) listener.accept(player);
     }
 
     /** 교전 중이면 남은 초를 액션바로, 막 끝났으면 "교전 종료" 한 번 */
@@ -239,6 +271,7 @@ public final class OfflineBodyFeature implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
         combatBarShown.remove(player.getUniqueId());
+        combatActive.remove(player.getUniqueId());
         Long combat = lastCombat.remove(player.getUniqueId());
         if (combat == null || System.currentTimeMillis() - combat > combatMillis) return;
         if (Bukkit.isStopping() || player.isDead()) return;

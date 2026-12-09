@@ -81,6 +81,9 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
     /** 대화창을 연 적이 있는 플레이어 (플러그인 종료 때 닫기용) */
     private final Set<UUID> dialogViewers = ConcurrentHashMap.newKeySet();
     private final Set<UUID> pendingRefresh = ConcurrentHashMap.newKeySet();
+    /** 교전 중이면 영구 포화를 잠시 끔 (saturation-upgrade.combat-off) */
+    private final boolean saturationCombatOff;
+    private java.util.function.Predicate<Player> inCombat = player -> false;
 
     public UpgradeFeature(JavaPlugin plugin, FileLog log, PermanentEffects effects, NightVisionFeature nightVision) {
         this.plugin = plugin;
@@ -88,6 +91,7 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
         this.data = new UpgradeData(plugin);
         this.effects = effects;
         this.nightVision = nightVision;
+        this.saturationCombatOff = plugin.getConfig().getBoolean("saturation-upgrade.combat-off", true);
         this.readyBarKey = new NamespacedKey(plugin, "ready_bar");
         this.hotkeyKey = new NamespacedKey(plugin, "menu_hotkey");
         var config = plugin.getConfig();
@@ -127,9 +131,33 @@ public final class UpgradeFeature implements Listener, CommandExecutor {
             public Integer amplifier(Player player) {
                 int level = data.level(player, track);
                 if (level < 1 || !data.enabled(player, track)) return null;
+                if (track == saturation && saturationCombatOff && inCombat.test(player)) return null; // 교전 중에는 꺼짐
                 return scaled ? level - 1 : 0;
             }
         };
+    }
+
+    /**
+     * 교전 연결 (OfflineBodyFeature). 교전이 시작되면 영구 포화를 떼고 포화 수치(숨은 값)를 0 으로,
+     * 끝나면 다시 지급. 배고픔 칸(음식 수치)은 건드리지 않음.
+     */
+    public void linkCombat(dev.groupsurvival.gss.feature.OfflineBodyFeature combat) {
+        if (!saturationCombatOff) return;
+        this.inCombat = combat::isInCombat;
+        combat.onCombatStart(player -> {
+            boolean had = PermanentEffects.isSystemEffect(player.getPotionEffect(PotionEffectType.SATURATION));
+            effects.refresh(player);
+            if (!had) return;
+            player.setSaturation(0f);
+            log.write("시스템/강화/포화.log", FileLog.line(player, player.getLocation(), "교전 시작: 영구 포화 꺼짐, 포화 수치 0"));
+        });
+        combat.onCombatEnd(player -> {
+            boolean before = PermanentEffects.isSystemEffect(player.getPotionEffect(PotionEffectType.SATURATION));
+            effects.refresh(player);
+            if (!before && PermanentEffects.isSystemEffect(player.getPotionEffect(PotionEffectType.SATURATION))) {
+                log.write("시스템/강화/포화.log", FileLog.line(player, player.getLocation(), "교전 끝: 영구 포화 다시 켜짐"));
+            }
+        });
     }
 
     // ───────────────────────── 화면에서 쓰는 정보 ─────────────────────────
