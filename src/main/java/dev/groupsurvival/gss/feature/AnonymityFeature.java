@@ -48,7 +48,7 @@ public final class AnonymityFeature implements Listener {
         String name = plugin.getConfig().getString("anonymity.anonymous-name", "익명");
         if (name == null || name.isBlank()) name = "익명";
         this.anonymousName = name.length() > 16 ? name.substring(0, 16) : name;
-        double range = Math.max(4, plugin.getConfig().getDouble("anonymity.visibility-range", 96));
+        double range = Math.max(4, plugin.getConfig().getDouble("anonymity.visibility-range", 196));
         this.showRangeSq = range * range;
         this.hideRangeSq = (range + 8) * (range + 8);
         this.hideServerList = plugin.getConfig().getBoolean("anonymity.hide-server-list-players", true);
@@ -67,10 +67,36 @@ public final class AnonymityFeature implements Listener {
     }
 
     public void start() {
+        warnIfServerLimitsRange();
         setupTeam();
         for (World world : plugin.getServer().getWorlds()) applyGameRules(world);
         for (Player player : plugin.getServer().getOnlinePlayers()) hideFromEveryone(player);
         plugin.getServer().getScheduler().runTaskTimer(plugin, this::updateVisibility, 20L, 10L);
+    }
+
+    /**
+     * 서버는 spigot.yml entity-tracking-range.players 와 view-distance 보다 먼 플레이어를 애초에 보내지 않음.
+     * 그보다 visibility-range 가 크면 실제로는 그 거리까지만 보이므로 알려 줌 (설정 파일은 건드리지 않음).
+     */
+    private void warnIfServerLimitsRange() {
+        double range = Math.sqrt(showRangeSq);
+        var spigot = plugin.getServer().spigot().getSpigotConfig();
+        int viewDistance = plugin.getServer().getViewDistance();
+        // "players 값 / 실제 거리" → 월드 목록 (월드마다 따로 쓰지 않고 한 줄로)
+        Map<String, java.util.List<String>> limited = new java.util.LinkedHashMap<>();
+        for (World world : plugin.getServer().getWorlds()) {
+            int tracking = spigot.getInt("world-settings." + world.getName() + ".entity-tracking-range.players",
+                    spigot.getInt("world-settings.default.entity-tracking-range.players", 128));
+            int limit = Math.min(tracking, viewDistance * 16);
+            if (limit < range) {
+                limited.computeIfAbsent("entity-tracking-range.players = " + tracking + ", 실제로는 " + limit + "블록까지만",
+                        k -> new java.util.ArrayList<>()).add(world.getName());
+            }
+        }
+        limited.forEach((what, worlds) -> plugin.getLogger().warning("[익명] 플레이어가 보이는 거리 " + (int) range
+                + "블록이 서버 설정에 막힘 (" + String.join(", ", worlds) + "): spigot.yml " + what + " 보임. "
+                + "spigot.yml entity-tracking-range.players 와 view-distance(" + viewDistance + "청크 = " + viewDistance * 16
+                + "블록)가 둘 다 " + (int) Math.ceil(range + 8) + "블록 이상이어야 합니다."));
     }
 
     private void setupTeam() {

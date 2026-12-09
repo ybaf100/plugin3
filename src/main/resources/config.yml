@@ -576,7 +576,9 @@ anonymity:
   anonymous-name: "익명"
   # 이 거리(블록) 안에 있는 플레이어만 클라이언트에 전송됨 (스킨으로 알아볼 수 있음)
   # 이 밖의 플레이어는 탭/소셜 화면/패킷 어디에도 존재하지 않음
-  visibility-range: 96
+  # 서버 설정 spigot.yml entity-tracking-range.players(기본 128)와 view-distance(청크 x16)보다 멀리는 보이지 않음
+  # → 196 을 쓰려면 spigot.yml 의 players 를 204 이상으로 (부족하면 서버 시작 때 경고가 나옴)
+  visibility-range: 196
   # 서버 목록에서 인원/플레이어 목록 숨김
   hide-server-list-players: true
 
