@@ -326,6 +326,12 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             getLogger().info("플레이어가 보이는 거리를 48 → 96블록으로 바꿨습니다 (anonymity.visibility-range)");
             migrated = true;
         }
+        // 밤 넘기기: 예전 기본값 70% → 50% (직접 바꾼 값이면 건드리지 않음)
+        if (config.isSet("sleep.players-percentage") && config.getInt("sleep.players-percentage") == 70) {
+            config.set("sleep.players-percentage", 50);
+            getLogger().info("밤 넘기기 비율을 70% → 50%로 바꿨습니다 (sleep.players-percentage)");
+            migrated = true;
+        }
         // Lunar 모드 제한: 예전 기본 목록 그대로면 높이 제한(HeightLimit) 표시도 끔 (목록을 직접 고쳤으면 건드리지 않음)
         java.util.List<String> lunarOld = java.util.List.of("Minimap.ENABLED", "Coordinates.ENABLED", "Waypoints.ENABLED",
                 "LocatorBar.ENABLED", "TeamView.ENABLED", "Markers.ENABLED", "MumbleLink.ENABLED", "Waila.SHOW_BLOCK_COORDS",

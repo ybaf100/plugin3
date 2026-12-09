@@ -397,7 +397,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
   - 이름은 `익명`으로 바뀌고, 이름표는 항상 숨겨집니다.
 - **위치 표시줄(locator bar)**을 끄고, 관련 패킷도 차단합니다.
 - **"n/m명이 자는 중"** 메시지를 차단합니다 (접속 인원 노출 방지).
-- **밤 넘기기**: 접속 중인 플레이어의 **70%**가 자면 밤이 넘어갑니다 (`sleep.players-percentage`, 바닐라 게임 규칙 `players_sleeping_percentage`를 모든 월드에 적용). 몇 명이 자는지는 표시되지 않습니다.
+- **밤 넘기기**: 접속 중인 플레이어의 **50%**가 자면 밤이 넘어갑니다 (`sleep.players-percentage`, 바닐라 게임 규칙 `players_sleeping_percentage`를 모든 월드에 적용). 몇 명이 자는지는 표시되지 않습니다.
 
 ### 0,0 무적지역 · 고정 엔더상자
 - 오버월드 0,0 청크와 주변 8청크 안에서는 플레이어가 **피해를 입지 않습니다** (PvP 포함). 공허와 `/kill`은 예외입니다.
@@ -631,7 +631,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `silverfish.trial-spawner-replacement` | `CAVE_SPIDER` | 좀벌레 시련 스포너를 대신할 몹 |
 | `hidden.bottle-campfire.enabled` | `true` | (히든) 모닥불에 유리병 굽기 |
 | `hidden.bottle-campfire.cook-seconds` | `10` | 유리병 굽는 시간(초) |
-| `sleep.players-percentage` | `70` | 접속자의 이 비율(%)이 자면 밤이 넘어감 |
+| `sleep.players-percentage` | `50` | 접속자의 이 비율(%)이 자면 밤이 넘어감. 예전 기본값 70이면 시작할 때 50으로 바뀜 |
 | `night-vision.enabled` | `true` | 야간투시 기능 (`/nv`, 강화 창 버튼) |
 | `elytra.allowed` | `false` | 겉날개 허용 여부 (`gss elytra`로 바뀌면 자동 저장) |
 | `dragon.health-multiplier` | `5.0` | 엔더드래곤 체력 배율 |
