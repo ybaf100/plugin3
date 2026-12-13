@@ -320,6 +320,14 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             getLogger().info("디스코드 오픈 안내를 1시간 전 → 3시간 전으로 바꿨습니다 (discord.start-message-minutes-before)");
             migrated = true;
         }
+        // 경험치 배율 이벤트: 처음 생길 때(업데이트 후 첫 시작) 그 시각부터 시작
+        if (!config.isSet("xp-boost.from")) {
+            String now = java.time.ZonedDateTime.now(java.time.ZoneId.of("Asia/Seoul"))
+                    .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"));
+            config.set("xp-boost.from", now);
+            getLogger().info("경험치 배율 이벤트를 지금(" + now + ")부터 시작합니다 (xp-boost)");
+            migrated = true;
+        }
         // 플레이어가 보이는 거리: 예전 기본값 48·96 → 196 (직접 바꾼 값이면 건드리지 않음)
         double oldRange = config.getDouble("anonymity.visibility-range");
         if (config.isSet("anonymity.visibility-range") && (oldRange == 48 || oldRange == 96)) {

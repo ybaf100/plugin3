@@ -46,6 +46,9 @@ public final class ScheduleFeature implements Listener {
     private final File dataFile;
     private final YamlConfiguration data;
     private final org.bukkit.NamespacedKey scaledKey;
+    /** 경험치 배율 이벤트 (xp-boost): 이 시각부터 일차 배율 대신 boostMultiplier */
+    private final ZonedDateTime boostFrom;
+    private final double boostMultiplier;
 
     public ScheduleFeature(JavaPlugin plugin, FileLog log, ElytraFeature elytra) {
         this.plugin = plugin;
@@ -63,6 +66,11 @@ public final class ScheduleFeature implements Listener {
                     xp instanceof Number x ? x.doubleValue() : null, Boolean.TRUE.equals(raw.get("elytra"))));
         }
         if (start == null) plugin.getLogger().warning("server-state.open-at 이 비어 있어 일차 일정(1일차·2일차 ...)이 꺼져 있습니다.");
+        this.boostFrom = parse(config.getString("xp-boost.from", ""), "xp-boost.from");
+        this.boostMultiplier = Math.max(0, config.getDouble("xp-boost.multiplier", 1.0));
+        if (boostFrom != null && boostMultiplier != 1.0) {
+            plugin.getLogger().info("경험치 배율 이벤트: " + boostFrom.format(INPUT) + "부터 " + trim(boostMultiplier) + "배");
+        }
         this.scaledKey = new org.bukkit.NamespacedKey(plugin, "xp_scaled");
         this.dataFile = new File(plugin.getDataFolder(), "schedule.yml"); // data.yml 은 월드보더가 따로 씀
         this.data = YamlConfiguration.loadConfiguration(dataFile);
@@ -141,8 +149,14 @@ public final class ScheduleFeature implements Listener {
         return next == 0 ? "-" : ServerStateFeature.countdown(dayStart(next));
     }
 
-    /** 지금 경험치 배율 (지난 일차 중 마지막으로 정한 값, 없으면 1) */
+    /** 경험치 배율 이벤트 중인지 */
+    public boolean boostActive() {
+        return boostFrom != null && !ZonedDateTime.now(KOREA).isBefore(boostFrom);
+    }
+
+    /** 지금 경험치 배율 (이벤트 중이면 이벤트 배율, 아니면 지난 일차 중 마지막으로 정한 값, 없으면 1) */
     public double xpMultiplier() {
+        if (boostActive()) return boostMultiplier;
         int day = currentDay();
         double multiplier = 1.0;
         for (Day d : days.values()) {
@@ -266,7 +280,8 @@ public final class ScheduleFeature implements Listener {
             return lines;
         }
         int day = currentDay();
-        lines.add("[GSS] 일차: " + (day == 0 ? "오픈 전" : day + "일차") + ", 경험치 배율 " + trim(xpMultiplier()) + "배");
+        lines.add("[GSS] 일차: " + (day == 0 ? "오픈 전" : day + "일차") + ", 경험치 배율 " + trim(xpMultiplier()) + "배"
+                + (boostActive() ? " (경험치 이벤트, " + boostFrom.format(INPUT) + "부터)" : ""));
         for (int n = 1; n <= lastDay(); n++) {
             Day d = days.get(n);
             List<String> what = new ArrayList<>();
