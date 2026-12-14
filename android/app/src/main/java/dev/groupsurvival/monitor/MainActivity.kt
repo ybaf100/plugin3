@@ -1,6 +1,7 @@
 package dev.groupsurvival.monitor
 
 import android.Manifest
+import android.app.AlarmManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -517,11 +518,15 @@ private fun MonitoringCard(prefs: Prefs) {
     val pm = context.getSystemService(PowerManager::class.java)
     var batteryOk by remember { mutableStateOf(pm.isIgnoringBatteryOptimizations(context.packageName)) }
     var liveAllowed by remember { mutableStateOf(Notifier.liveUpdateAllowed(context)) }
+    val am = context.getSystemService(AlarmManager::class.java)
+    fun exactAllowed() = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+    var exactOk by remember { mutableStateOf(exactAllowed()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(Unit) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             batteryOk = pm.isIgnoringBatteryOptimizations(context.packageName)
             liveAllowed = Notifier.liveUpdateAllowed(context)
+            exactOk = exactAllowed()
         }
     }
 
@@ -549,7 +554,8 @@ private fun MonitoringCard(prefs: Prefs) {
                 Column(Modifier.weight(1f)) {
                     Text("백그라운드 감시", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (on) "${prefs.intervalSec}초마다 확인 중" else "꺼짐 (알림이 오지 않음)",
+                        if (on) "${prefs.intervalSec}초마다 확인 중 (화면 꺼짐 때 ${maxOf(prefs.intervalSec, prefs.idleIntervalSec)}초)"
+                        else "꺼짐 (알림이 오지 않음)",
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
@@ -583,6 +589,16 @@ private fun MonitoringCard(prefs: Prefs) {
                     val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
                     runCatching { context.startActivity(intent) }
                 }) { Text("배터리 최적화에서 빼기") }
+            }
+            if (prefs.keepAwake && !exactOk && Build.VERSION.SDK_INT >= 31) {
+                Text(
+                    "화면이 꺼져 있을 때 확인 시각이 조금씩 늦어질 수 있습니다. \"알람 및 리마인더\"를 허용하면 정해진 간격대로 확인합니다.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(onClick = {
+                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}"))
+                    runCatching { context.startActivity(intent) }
+                }) { Text("알람 및 리마인더 허용") }
             }
             if (prefs.liveUpdate) {
                 Text(
@@ -626,6 +642,7 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
     var mcAddress by rememberSaveable { mutableStateOf(prefs.mcAddress) }
     var showToken by rememberSaveable { mutableStateOf(false) }
     var interval by rememberSaveable { mutableStateOf(prefs.intervalSec.toString()) }
+    var idleInterval by rememberSaveable { mutableStateOf(prefs.idleIntervalSec.toString()) }
     var heap by rememberSaveable { mutableStateOf(prefs.heapPercent.toString()) }
     var sys by rememberSaveable { mutableStateOf(prefs.sysFreeMb.toString()) }
     var tps by rememberSaveable { mutableStateOf(prefs.tpsLow.toString()) }
@@ -701,7 +718,11 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
         }
         item { HorizontalDivider() }
         item {
-            NumberField("확인 간격 (초)", interval, "백그라운드에서 이 간격으로 확인 (10~600). 짧을수록 빨리 알지만 배터리를 더 씀") { interval = it }
+            NumberField("확인 간격 (초)", interval, "화면이 켜져 있을 때 이 간격으로 확인 (10~600). 짧을수록 빨리 알지만 배터리를 더 씀") { interval = it }
+        }
+        item {
+            NumberField("화면 꺼짐 때 확인 간격 (초)", idleInterval,
+                "화면이 꺼져 있을 때 이 간격으로 확인 (30~900). 한 번 실패하면 ${Schedule.RETRY_SEC}초 뒤 다시 확인해서 꺼짐 알림은 크게 늦지 않음") { idleInterval = it }
         }
         item {
             NumberField("마인크래프트 RAM 경고 (%)", heap, "정리(GC) 뒤에도 최대 RAM의 이만큼 이상 쓰면 알림 (50~99)") { heap = it }
@@ -716,7 +737,7 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("화면이 꺼져도 정확하게 확인", style = MaterialTheme.typography.bodyLarge)
-                    Text("끄면 배터리는 덜 쓰지만, 화면이 꺼져 있을 때 알림이 늦게 올 수 있음",
+                    Text("확인할 때만 알람으로 잠깐 깨움. 끄면 화면이 꺼져 있을 때 알림이 많이 늦게 올 수 있음",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = keepAwake, onCheckedChange = { keepAwake = it })
@@ -753,6 +774,7 @@ private fun SettingsScreen(prefs: Prefs, padding: PaddingValues, onSaved: () -> 
                         prefs.alertState = prefs.alertState.copy(mcFailCount = 0, domainDown = false, apiOnlyDown = false)
                     }
                     interval.toIntOrNull()?.let { prefs.intervalSec = it }
+                    idleInterval.toIntOrNull()?.let { prefs.idleIntervalSec = it }
                     heap.toIntOrNull()?.let { prefs.heapPercent = it }
                     sys.toIntOrNull()?.let { prefs.sysFreeMb = it }
                     tps.toIntOrNull()?.let { prefs.tpsLow = it }

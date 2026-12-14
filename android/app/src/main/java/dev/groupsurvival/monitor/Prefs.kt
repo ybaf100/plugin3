@@ -32,6 +32,11 @@ class Prefs(context: Context) {
         get() = sp.getInt("interval", 30)
         set(v) = sp.edit().putInt("interval", v.coerceIn(10, 600)).apply()
 
+    /** 화면이 꺼져 있을 때 확인 간격 (초). 확인 간격보다 짧으면 확인 간격을 씀 */
+    var idleIntervalSec: Int
+        get() = sp.getInt("idleInterval", 120)
+        set(v) = sp.edit().putInt("idleInterval", v.coerceIn(30, 900)).apply()
+
     /** 힙 RAM 경고 기준 (GC 뒤에도 남는 양, 최대 힙 대비 %) */
     var heapPercent: Int
         get() = sp.getInt("heapPercent", 85)
@@ -51,7 +56,7 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("monitoring", false)
         set(v) = sp.edit().putBoolean("monitoring", v).apply()
 
-    /** 화면이 꺼져도 간격대로 확인 (CPU 를 깨워 둠 → 배터리를 조금 더 씀) */
+    /** 화면이 꺼져도 간격대로 확인 (확인할 때만 알람으로 CPU 를 잠깐 깨움) */
     var keepAwake: Boolean
         get() = sp.getBoolean("keepAwake", true)
         set(v) = sp.edit().putBoolean("keepAwake", v).apply()
@@ -187,6 +192,9 @@ object StatusClient {
      * (같은 와이파이 안의 서버처럼 "인터넷 확인"이 안 되는 연결에서도 성공하면 그대로 씀)
      */
     fun fetch(context: Context, address: String, token: String): Poll {
+        // 휴대폰에 연결된 네트워크가 아예 없으면 요청해 보지도 않음 (시간 초과까지 CPU 를 깨워 두지 않게)
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        if (cm != null && cm.activeNetwork == null) return Poll.NoNetwork
         val result = request(address, token)
         return if (result is Poll.Fail && !hasInternet(context)) Poll.NoNetwork else result
     }

@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- 화면이 꺼져 있을 때 다음 확인 시각에 정확히 깨우기 (허용 안 되면 조금 늦을 수 있는 알람을 씀) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <application
@@ -38,6 +40,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Watches the user's own game server and alerts when it goes down or runs low on memory" />
         </service>
+
+        <receiver
+            android:name=".PollAlarmReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"

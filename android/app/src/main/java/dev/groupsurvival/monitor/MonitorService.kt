@@ -1,5 +1,6 @@
 package dev.groupsurvival.monitor
 
+import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -8,27 +9,56 @@ import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
-/** 백그라운드 감시: 정해진 간격으로 서버 상태를 읽고, 꺼짐·터짐·멈춤·RAM 부족이면 알림 */
+/**
+ * 백그라운드 감시: 정해진 간격으로 서버 상태를 읽고, 꺼짐·터짐·멈춤·RAM 부족이면 알림.
+ *
+ * 배터리: CPU 를 계속 깨워 두지 않음. 확인할 때만 짧게(시간 제한 있는) 깨우고,
+ * 화면이 꺼져 있으면 알람(AlarmManager)으로 다음 확인 때 깨움. 화면이 꺼져 있으면 간격을 늘림.
+ */
 class MonitorService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var loop: Job? = null
-    private var wakeLock: PowerManager.WakeLock? = null
+
+    /** 알람·화면 켜짐 → 기다리던 것을 끝내고 바로 확인 */
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+
+    @Volatile private var lastPollAt = 0L
+    @Volatile private var activeIntervalSec = 30
+
+    /** 화면이 오래 꺼져 있다가 켜지면 바로 새로 확인 (고정 알림이 오래된 값을 보이지 않게) */
+    private val screenOn = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (SystemClock.elapsedRealtime() - lastPollAt >= activeIntervalSec * 1000L) wake.trySend(Unit)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+        val filter = IntentFilter(Intent.ACTION_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(screenOn, filter, RECEIVER_NOT_EXPORTED)
+        else registerReceiver(screenOn, filter)
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val prefs = Prefs(this)
@@ -45,10 +75,10 @@ class MonitorService : Service() {
             startForeground(Notifier.ONGOING_ID, notification)
         }
         if (!prefs.monitoring || !prefs.configured) {
+            releasePoll()
             stopSelf()
             return START_NOT_STICKY
         }
-        updateWakeLock(prefs.keepAwake)
         // 설정이 바뀌었을 수 있으니 다시 시작
         loop?.cancel()
         loop = scope.launch { run() }
@@ -56,20 +86,44 @@ class MonitorService : Service() {
     }
 
     private suspend fun run() {
-        while (scope.isActive) {
+        var lastMcAt = -1L
+        var lastLive: Notifier.Live? = null
+        while (currentCoroutineContext().isActive) {
+            holdForPoll(this)
             val prefs = Prefs(this)
-            val poll = StatusClient.fetch(this, prefs.address, prefs.token)
-            val mcName = prefs.mcAddress
-            val mc = if (mcName.isBlank() || poll == Poll.NoNetwork) null else McPing.check(this, mcName)
-            val (state, actions) = Alerts.next(prefs.alertState, poll, prefs.thresholds(), System.currentTimeMillis(), mc, mcName)
-            prefs.alertState = state
-            actions.forEach { Notifier.apply(this, it) }
-            if (poll is Poll.Ok) {
-                val fresh = StatusClient.syncFeedback(prefs, poll.status.feedbackLatest)
-                if (fresh.isNotEmpty() && prefs.feedbackAlerts) Notifier.feedback(this, fresh)
+            val delayMs = try {
+                val poll = StatusClient.fetch(this, prefs.address, prefs.token)
+                val mcName = prefs.mcAddress
+                val prev = prefs.alertState
+                val now = SystemClock.elapsedRealtime()
+                val sinceMc = if (lastMcAt < 0) Long.MAX_VALUE else now - lastMcAt
+                val mc = if (mcName.isNotBlank() && Schedule.needsMcCheck(prev, poll, sinceMc)) {
+                    lastMcAt = now
+                    McPing.check(this, mcName)
+                } else null
+                val (state, actions) = Alerts.next(prev, poll, prefs.thresholds(), System.currentTimeMillis(), mc, mcName)
+                prefs.alertState = state
+                actions.forEach { Notifier.apply(this, it) }
+                if (poll is Poll.Ok) {
+                    val fresh = StatusClient.syncFeedback(prefs, poll.status.feedbackLatest)
+                    if (fresh.isNotEmpty() && prefs.feedbackAlerts) Notifier.feedback(this, fresh)
+                }
+                // 내용이 같으면 알림을 다시 그리지 않음
+                val live = summary(poll, state, mc, mcName)
+                if (live != lastLive) {
+                    Notifier.updateOngoing(this, live)
+                    lastLive = live
+                }
+                lastPollAt = SystemClock.elapsedRealtime()
+                activeIntervalSec = prefs.intervalSec
+                val interactive = getSystemService(PowerManager::class.java).isInteractive
+                val next = Schedule.nextDelaySec(interactive, prefs.intervalSec, prefs.idleIntervalSec, state) * 1000L
+                if (prefs.keepAwake) scheduleAlarm(this, next) else cancelAlarm(this)
+                next
+            } finally {
+                releasePoll()
             }
-            Notifier.updateOngoing(this, summary(poll, state, mc, mcName))
-            delay(prefs.intervalSec * 1000L)
+            withTimeoutOrNull(delayMs) { wake.receive() }
         }
     }
 
@@ -100,28 +154,70 @@ class MonitorService : Service() {
         Poll.NoNetwork -> Notifier.Live("서버 감시 대기", "휴대폰 인터넷 연결 없음 (확인 보류)", "대기")
     }
 
-    private fun updateWakeLock(keepAwake: Boolean) {
-        if (keepAwake && wakeLock == null) {
-            val pm = getSystemService(PowerManager::class.java)
-            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GssMonitor::poll").apply {
-                setReferenceCounted(false)
-                acquire()
-            }
-        } else if (!keepAwake) {
-            wakeLock?.release()
-            wakeLock = null
-        }
-    }
-
     override fun onDestroy() {
+        instance = null
+        runCatching { unregisterReceiver(screenOn) }
+        cancelAlarm(this)
         scope.cancel()
-        wakeLock?.release()
-        wakeLock = null
+        releasePoll()
         super.onDestroy()
     }
 
     companion object {
         const val ACTION_STOP = "dev.groupsurvival.monitor.STOP"
+
+        /** 확인 한 번에 CPU 를 깨워 두는 최대 시간 (보통은 몇 초 만에 풀림) */
+        private const val POLL_LOCK_MS = 60_000L
+
+        @Volatile private var instance: MonitorService? = null
+        private var pollLock: PowerManager.WakeLock? = null
+
+        @Synchronized
+        private fun lock(context: Context): PowerManager.WakeLock = pollLock
+            ?: context.applicationContext.getSystemService(PowerManager::class.java)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "GssMonitor::poll")
+                .apply { setReferenceCounted(false) }
+                .also { pollLock = it }
+
+        /** 확인하는 동안만 CPU 를 깨워 둠 (시간 제한이 있어 혹시 못 풀어도 저절로 풀림) */
+        fun holdForPoll(context: Context) = lock(context).acquire(POLL_LOCK_MS)
+
+        @Synchronized
+        fun releasePoll() {
+            pollLock?.let { if (it.isHeld) it.release() }
+        }
+
+        /** 다음 확인 알람. 정확한 알람이 허용 안 되면 조금 늦을 수 있는 알람 */
+        fun scheduleAlarm(context: Context, delayMs: Long) {
+            val am = context.getSystemService(AlarmManager::class.java)
+            val at = SystemClock.elapsedRealtime() + delayMs
+            val pi = alarmIntent(context)
+            val exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+            val ok = exact && runCatching { am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi) }.isSuccess
+            if (!ok) am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, pi)
+        }
+
+        fun cancelAlarm(context: Context) {
+            context.getSystemService(AlarmManager::class.java).cancel(alarmIntent(context))
+        }
+
+        private fun alarmIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context, 2, Intent(context, PollAlarmReceiver::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+        /** 알람이 울림: CPU 를 깨워 둔 채로 바로 확인 */
+        fun onAlarm(context: Context) {
+            holdForPoll(context)
+            val service = instance
+            if (service != null) {
+                service.wake.trySend(Unit)
+                return
+            }
+            val prefs = Prefs(context)
+            if (prefs.monitoring && prefs.configured) runCatching { start(context) }.onFailure { releasePoll() }
+            else releasePoll()
+        }
 
         fun start(context: Context) {
             context.startForegroundService(Intent(context, MonitorService::class.java))
@@ -131,6 +227,11 @@ class MonitorService : Service() {
             context.stopService(Intent(context, MonitorService::class.java))
         }
     }
+}
+
+/** 화면이 꺼져 있을 때 다음 확인 시각에 휴대폰을 깨우는 알람 */
+class PollAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) = MonitorService.onAlarm(context)
 }
 
 class BootReceiver : BroadcastReceiver() {
