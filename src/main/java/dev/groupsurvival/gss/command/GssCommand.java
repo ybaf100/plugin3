@@ -34,6 +34,11 @@ public final class GssCommand implements CommandExecutor {
     private final dev.groupsurvival.gss.feature.JoinNoticeFeature joinNotice;
     private final dev.groupsurvival.gss.feature.DiscordWhitelistFeature discord;
     private final dev.groupsurvival.gss.feature.RestartFeature restart;
+    private dev.groupsurvival.gss.feature.SpawnHistoryFeature spawnHistory;
+
+    public void setSpawnHistory(dev.groupsurvival.gss.feature.SpawnHistoryFeature spawnHistory) {
+        this.spawnHistory = spawnHistory;
+    }
 
     public GssCommand(ElytraFeature elytra, UpgradeFeature upgrades, WorldBorderFeature border, ServerStateFeature state,
                       dev.groupsurvival.gss.feature.BorderLogFeature borderLogs,
@@ -92,6 +97,11 @@ public final class GssCommand implements CommandExecutor {
                 var silverfish = dev.groupsurvival.gss.feature.SilverfishFeature.current();
                 if (silverfish == null) sender.sendMessage("[GSS] 좀벌레 제거 기능이 꺼져 있습니다 (silverfish.remove).");
                 else silverfish.checker().command(args, sender::sendMessage);
+            }
+            case "spawns" -> {
+                if (spawnHistory == null) sender.sendMessage("[GSS] 스폰 기록 기능을 쓸 수 없습니다.");
+                else if (args.length >= 2 && args[1].equalsIgnoreCase("export")) spawnHistory.exportBlueMap(sender::sendMessage);
+                else spawnHistory.listFirstSpawns(sender::sendMessage);
             }
             case "restart" -> {
                 if (restart == null) sender.sendMessage("[GSS] 재시작 기능을 쓸 수 없습니다.");

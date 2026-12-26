@@ -164,7 +164,8 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             register(joinNotice);
         }
         register(serverState);
-        Objects.requireNonNull(getCommand("gss")).setExecutor(new GssCommand(elytra, upgrades, border, serverState, borderLogs, joinNotice, discord, restart));
+        GssCommand gssCommand = new GssCommand(elytra, upgrades, border, serverState, borderLogs, joinNotice, discord, restart);
+        Objects.requireNonNull(getCommand("gss")).setExecutor(gssCommand);
 
         register(new DragonFeature(this));
         register(new dev.groupsurvival.gss.feature.SleepFeature(this));
@@ -181,6 +182,7 @@ public final class GroupSurvivalSystem extends JavaPlugin {
         register(new CommunicationFeature(this));
         if (getConfig().getBoolean("closing.spectator-on-join", true)) register(new dev.groupsurvival.gss.feature.ClosingFeature(this));
         var spawnHistory = new dev.groupsurvival.gss.feature.SpawnHistoryFeature(this, fileLog);
+        gssCommand.setSpawnHistory(spawnHistory);
         for (String name : new String[]{"스폰기록", "스폰이동"}) {
             Objects.requireNonNull(getCommand(name)).setExecutor(spawnHistory);
             Objects.requireNonNull(getCommand(name)).setTabCompleter(spawnHistory);

@@ -85,6 +85,7 @@ LANG=C.UTF-8 java -jar paper.jar --nogui
 | `gss border expand <크기> [분]` | 정해진 단계보다 더 넓히기 (새 단계를 config 에 추가하고 바로 넓힘, 분 생략 시 10분) |
 | `gss maintenance on [이유]` | 점검 모드 켜기 (OP 외 접속 차단, 접속 중인 일반 플레이어는 내보냄) |
 | `gss maintenance off` | 점검 모드 끄기 |
+| `gss spawns` / `gss spawns export` | 모두의 맨 처음 스폰 지점 목록 / BlueMap 웹 지도용 마커 파일(`plugins/GroupSurvivalSystem/bluemap/첫스폰-markers.conf`) 만들기 ([설정법](서버운영가이드.md#4-1-웹-지도에-모두의-첫-스폰-지점-표시-bluemap)) |
 | `gss state` | 서버 상태(운영 중 / 오픈 전 / 점검 중 / 화이트리스트), 오픈 시각, 일차 일정·경험치 배율 확인 |
 | `gss notice [reload]` | 지금 접속 공지 보기 / Gist 에서 바로 다시 받아오기 |
 | `gss exhausted <add\|remove\|list> [재료]` | 맵에서 다 떨어진 강화 재료를 소진 처리 → 대체 재료로 바뀜 |
