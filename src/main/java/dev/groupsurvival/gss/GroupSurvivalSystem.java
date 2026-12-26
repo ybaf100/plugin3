@@ -185,6 +185,9 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             Objects.requireNonNull(getCommand(name)).setExecutor(spawnHistory);
             Objects.requireNonNull(getCommand(name)).setTabCompleter(spawnHistory);
         }
+        var summonAll = new dev.groupsurvival.gss.feature.SummonAllFeature(fileLog);
+        Objects.requireNonNull(getCommand("모두소환")).setExecutor(summonAll);
+        Objects.requireNonNull(getCommand("모두소환")).setTabCompleter(summonAll);
         register(new HandSwapActionFeature(this, fileLog));
         register(new ActivityLogFeature(fileLog));
         if (getConfig().getBoolean("random-spawn.enabled", true)) register(new RandomSpawnFeature(this));
