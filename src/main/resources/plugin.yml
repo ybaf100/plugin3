@@ -41,12 +41,12 @@ commands:
     usage: /통계
     aliases: [stats]
   스폰기록:
-    description: (관리자) 플레이어의 스폰 지점 기록을 봅니다. 좌표 옆 [이동]을 누르면 그 지점 맨 위로 이동
+    description: 플레이어의 스폰 지점 기록을 봅니다. 좌표 옆 [이동]을 누르면 그 지점 맨 위로 이동
     usage: /스폰기록 <닉네임> [최근]
     aliases: [spawnhistory]
     permission: gss.spawnhistory
   스폰이동:
-    description: (관리자) 그 x, z 의 맨 꼭대기 블록 위로 이동 (/스폰기록 의 [이동] 버튼)
+    description: 그 x, z 의 맨 꼭대기 블록 위로 이동 (/스폰기록 의 [이동] 버튼, OP 가 아니면 관전 모드에서만)
     usage: /스폰이동 <월드> <x> <z>
     permission: gss.spawnhistory
   모두소환:
@@ -63,8 +63,8 @@ permissions:
     description: /nv 사용
     default: true
   gss.spawnhistory:
-    description: /스폰기록, /스폰이동 (관리자용)
-    default: op
+    description: /스폰기록, /스폰이동 (누구나. /스폰이동 은 OP 가 아니면 관전 모드에서만)
+    default: true
   gss.summonall:
     description: /모두소환 (관리자용)
     default: op

@@ -27,7 +27,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * 관리자(OP)용 스폰 지점 기록.
+ * 스폰 지점 기록 (누구나 쓸 수 있음. /스폰이동 은 OP 가 아니면 관전 모드에서만).
  *   /스폰기록 <닉네임> [최근]   맨 처음 스폰 지점(stats/<uuid>.yml) + logs/플레이어/<닉네임>/스폰.log 전체를 채팅으로
  *                              ("최근" 을 붙이면 최근 20줄만). 좌표마다 [이동] 버튼
  *   /스폰이동 <월드> <x> <z>    그 x, z 의 맨 꼭대기 블록 위로 순간이동 ([이동] 버튼이 부르는 명령)
@@ -190,6 +190,11 @@ public final class SpawnHistoryFeature implements TabExecutor {
     private boolean teleport(CommandSender sender, String[] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage("게임 안에서만 쓸 수 있습니다.");
+            return true;
+        }
+        // OP 가 아니면 관전 모드에서만 (서바이벌로 아무 데나 순간이동하는 것을 막음)
+        if (!player.isOp() && player.getGameMode() != org.bukkit.GameMode.SPECTATOR) {
+            player.sendMessage(Component.text("관전 모드에서만 이동할 수 있습니다.", NamedTextColor.RED));
             return true;
         }
         if (args.length < 3) {
