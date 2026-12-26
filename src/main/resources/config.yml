@@ -56,6 +56,12 @@ schedule:
       elytra: true
       xp-multiplier: 1.0    # 배율 조정 (기본: 변화 없음)
 
+closing:
+  # 서버 종료(마무리) 모드: 접속하는 플레이어를 모두 바로 관전 모드로. 다시 운영하려면 false 로 바꾸고 재시작
+  spectator-on-join: true
+  # 접속할 때 보내는 안내 (비우면 안 보냄, & 색 코드)
+  message: "&7서버가 종료되어 관전 모드로 접속했습니다."
+
 xp-boost:
   # 경험치 배율 이벤트: from 시각(한국시간, "yyyy-MM-dd HH:mm")부터 일차 일정의 xp-multiplier 대신 아래 배율을 씀
   # 이 설정이 처음 생길 때(이 기능이 들어간 플러그인으로 처음 켤 때) 그 시각이 from 에 자동으로 들어감 → 업데이트 즉시 시작

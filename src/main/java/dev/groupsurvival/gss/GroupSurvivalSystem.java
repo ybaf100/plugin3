@@ -179,6 +179,12 @@ public final class GroupSurvivalSystem extends JavaPlugin {
             silverfish.start();
         }
         register(new CommunicationFeature(this));
+        if (getConfig().getBoolean("closing.spectator-on-join", true)) register(new dev.groupsurvival.gss.feature.ClosingFeature(this));
+        var spawnHistory = new dev.groupsurvival.gss.feature.SpawnHistoryFeature(this, fileLog);
+        for (String name : new String[]{"스폰기록", "스폰이동"}) {
+            Objects.requireNonNull(getCommand(name)).setExecutor(spawnHistory);
+            Objects.requireNonNull(getCommand(name)).setTabCompleter(spawnHistory);
+        }
         register(new HandSwapActionFeature(this, fileLog));
         register(new ActivityLogFeature(fileLog));
         if (getConfig().getBoolean("random-spawn.enabled", true)) register(new RandomSpawnFeature(this));
